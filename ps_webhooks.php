@@ -174,7 +174,7 @@ class Ps_Webhooks extends Module
             CURLOPT_CONNECTTIMEOUT => 3,
             CURLOPT_TIMEOUT => 3,
             // Security: Enable SSL verification to prevent MITM attacks when using HTTPS
-            CURLOPT_SSL_VERIFYHOST => Tools::usingSecureMode(),
+            CURLOPT_SSL_VERIFYHOST => Tools::usingSecureMode() ? 2 : 0,
             CURLOPT_SSL_VERIFYPEER => Tools::usingSecureMode(),
             CURLOPT_POST => true,
             CURLOPT_POSTFIELDS => json_encode(['action' => $action, 'entity' => $entity, 'data' => $object_vars]),
