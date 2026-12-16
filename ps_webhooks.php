@@ -31,7 +31,7 @@ class Ps_Webhooks extends Module
         $this->author = 'Experto PrestaShop';
         $this->version = '1.2.0';
         $this->tab = 'others';
-        $this->ps_versions_compliancy = ['min' => '1.7', 'max' => _PS_VERSION_];
+        $this->ps_versions_compliancy = ['min' => '1.7.0.0', 'max' => _PS_VERSION_];
         $this->bootstrap = true;
 
         parent::__construct();
@@ -174,8 +174,9 @@ class Ps_Webhooks extends Module
             CURLOPT_CONNECTTIMEOUT => 3,
             CURLOPT_TIMEOUT => 3,
             // Security: Enable SSL verification to prevent MITM attacks when using HTTPS
-            CURLOPT_SSL_VERIFYHOST => Tools::usingSecureMode(),
-            CURLOPT_SSL_VERIFYPEER => Tools::usingSecureMode(),
+            // VERIFYHOST only accepts 0 or 2 (true/1 is deprecated and raises a PHP Notice)
+            CURLOPT_SSL_VERIFYHOST => Tools::usingSecureMode() ? 2 : 0,
+            CURLOPT_SSL_VERIFYPEER => (bool) Tools::usingSecureMode(),
             CURLOPT_POST => true,
             CURLOPT_POSTFIELDS => json_encode(['action' => $action, 'entity' => $entity, 'data' => $object_vars]),
         ];
