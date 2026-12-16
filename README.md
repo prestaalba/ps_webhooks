@@ -42,6 +42,8 @@ Go to the module configuration page in your PrestaShop back office. Create as ma
 
 **Requirements:** PHP 7.1+ and PrestaShop 1.7+. The optional MCP server tools (`src/`) use PHP 8 attributes and need PHP 8.0+.
 
+A webhook can listen to **several actions and several entities** at once: select them with Ctrl/Cmd + click in the webhook form (e.g. Created + Updated + Deleted on Product and Order). Each request carries the action and entity that actually triggered it.
+
 ### Custom headers
 
 Each webhook can send extra HTTP headers (API token, target host, etc.). In the webhook form, fill the **Headers** field with one `Name: value` per line:

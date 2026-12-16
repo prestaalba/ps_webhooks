@@ -21,8 +21,8 @@ class WebhookMcpTools
     )]
     #[\PhpMcp\Server\Attributes\Schema(
         properties: [
-            'action' => ['type' => 'string', 'enum' => ['add', 'update', 'delete'], 'description' => 'Action that triggers the webhook'],
-            'entity' => ['type' => 'string', 'description' => 'Entity class name (e.g., Product, Order, Customer)'],
+            'action' => ['type' => 'string', 'description' => 'Action(s) that trigger the webhook: add, update and/or delete, comma separated (e.g. "add,update")'],
+            'entity' => ['type' => 'string', 'description' => 'Entity class name(s), comma separated (e.g., Product or "Product,Order,Customer")'],
             'url' => ['type' => 'string', 'description' => 'Remote URL to send the webhook notification'],
             'description' => ['type' => 'string', 'description' => 'Optional description of the webhook', 'default' => ''],
             'active' => ['type' => 'boolean', 'description' => 'Enable or disable the webhook', 'default' => true],
@@ -43,7 +43,7 @@ class WebhookMcpTools
 
             if ($webhook->add()) {
                 $module = \Module::getInstanceByName('ps_webhooks');
-                $module->registerHook($webhook->getHookName());
+                $webhook->registerHooks($module);
                 
                 return json_encode([
                     'success' => true,
@@ -91,8 +91,8 @@ class WebhookMcpTools
     #[\PhpMcp\Server\Attributes\Schema(
         properties: [
             'id_webhook' => ['type' => 'integer', 'description' => 'Webhook ID to update'],
-            'action' => ['type' => 'string', 'enum' => ['add', 'update', 'delete'], 'description' => 'Action that triggers the webhook'],
-            'entity' => ['type' => 'string', 'description' => 'Entity class name'],
+            'action' => ['type' => 'string', 'description' => 'Action(s) that trigger the webhook: add, update and/or delete, comma separated'],
+            'entity' => ['type' => 'string', 'description' => 'Entity class name(s), comma separated'],
             'url' => ['type' => 'string', 'description' => 'Remote URL'],
             'description' => ['type' => 'string', 'description' => 'Description'],
             'active' => ['type' => 'boolean', 'description' => 'Enable or disable'],
@@ -117,7 +117,7 @@ class WebhookMcpTools
 
             if ($webhook->update()) {
                 $module = \Module::getInstanceByName('ps_webhooks');
-                $module->registerHook($webhook->getHookName());
+                $webhook->registerHooks($module);
                 
                 return json_encode(['success' => true, 'message' => 'Webhook updated successfully']);
             }
@@ -147,7 +147,7 @@ class WebhookMcpTools
             }
 
             $module = \Module::getInstanceByName('ps_webhooks');
-            $module->unregisterHook($webhook->getHookName());
+            $webhook->unregisterHooks($module);
             
             if ($webhook->delete()) {
                 return json_encode(['success' => true, 'message' => 'Webhook deleted successfully']);
@@ -178,7 +178,12 @@ class WebhookMcpTools
             }
 
             \Module::getInstanceByName('ps_webhooks');
-            $code = \Ps_Webhooks::executeUrl($webhook->url, $webhook->action, $webhook->entity, new $webhook->entity, true, $webhook->headers, (int) $webhook->id);
+            $entities = $webhook->getEntities();
+            $actions = $webhook->getActions();
+            if (!$entities || !$actions || !class_exists($entities[0]) || !is_subclass_of($entities[0], 'ObjectModel')) {
+                return json_encode(['success' => false, 'error' => 'Invalid entity or action']);
+            }
+            $code = \Ps_Webhooks::executeUrl($webhook->url, $actions[0], $entities[0], new $entities[0], true, $webhook->headers, (int) $webhook->id);
 
             if ($code >= 200 && $code < 300) {
                 return json_encode([

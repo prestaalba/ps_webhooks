@@ -70,8 +70,8 @@ class Webhook extends ObjectModel
         'table' => 'webhook',
         'primary' => 'id_webhook',
         'fields' => [
-            'action' => ['type' => self::TYPE_STRING, 'validate' => 'isGenericName', 'required' => true, 'size' => 10],
-            'entity' => ['type' => self::TYPE_STRING, 'validate' => 'isGenericName', 'required' => true, 'size' => 100],
+            'action' => ['type' => self::TYPE_STRING, 'validate' => 'isGenericName', 'required' => true, 'size' => 30],
+            'entity' => ['type' => self::TYPE_STRING, 'validate' => 'isGenericName', 'required' => true, 'size' => 10000],
             'active' => ['type' => self::TYPE_BOOL, 'validate' => 'isBool'],
             'description' => ['type' => self::TYPE_STRING],
             'headers' => ['type' => self::TYPE_HTML],
@@ -154,6 +154,12 @@ class Webhook extends ObjectModel
             return true;
         }
 
+        if ($field === 'action') {
+            $actions = array_filter(explode(',', self::normalizeList($value, true)), 'strlen');
+
+            return ($actions && !array_diff($actions, self::ACTIONS)) ? true : 'Invalid action(s): use add, update and/or delete';
+        }
+
         if (in_array($field, ['timeout', 'max_retries'], true)) {
             return ($value === '' || $value === null || ctype_digit((string) $value)) ? true : 'Invalid value for ' . $field . ' (positive integer or empty)';
         }
@@ -161,33 +167,152 @@ class Webhook extends ObjectModel
         return parent::validateField($field, $value, $id_lang, $skip, $human_errors);
     }
 
+    const ACTIONS = ['add', 'update', 'delete'];
+
     /**
-     * Retrieve webhook IDs based on action and entity
-     * 
-     * @param string $hook The hook name to search for
-     * @return array The webhook IDs matching the criteria
+     * Normalize a comma separated list (array accepted): trim, remove empty values and duplicates
+     *
+     * @param string|array $list
+     * @param bool $lower Lowercase the values
+     * @return string
      */
-    public static function getIdsByActionEntity($hook)
+    public static function normalizeList($list, $lower = false)
     {
-        $query = new DbQuery();
-        $query->select('id_webhook');
-        $query->from('webhook');
-        $query->where('CONCAT(entity, action) = "' . pSQL(strtolower($hook)) . '"');
-        $query->where('active = 1');
+        $items = is_array($list) ? $list : preg_split('/[\s,;]+/', (string) $list);
+        $items = array_filter(array_map('trim', $items), 'strlen');
+        if ($lower) {
+            $items = array_map('strtolower', $items);
+        }
 
-        $data = Db::getInstance()->executeS($query);
-
-        return array_column($data, 'id_webhook');
+        return implode(',', array_unique($items));
     }
 
     /**
-     * Get the hook name for this webhook
-     *
-     * @return string Hook name
+     * @return array Actions of this webhook (add, update, delete)
      */
-    public function getHookName()
+    public function getActions()
     {
-        return 'actionObject' . ucfirst($this->entity) . ucfirst($this->action) . 'After';
+        return array_values(array_filter(explode(',', self::normalizeList($this->action, true))));
+    }
+
+    /**
+     * @return array Entities (class names) of this webhook
+     */
+    public function getEntities()
+    {
+        return array_values(array_filter(explode(',', self::normalizeList($this->entity))));
+    }
+
+    /**
+     * Split a hook name without prefix/suffix (e.g. "ProductAdd") into entity and action
+     *
+     * @param string $hook Hook name, e.g. "ProductAdd" or "actionObjectProductAddAfter"
+     * @return array [entity (lowercase), action] or [null, null]
+     */
+    public static function parseHook($hook)
+    {
+        $hook = strtolower(preg_replace('/^actionobject|after$/i', '', $hook));
+        foreach (self::ACTIONS as $action) {
+            if (substr($hook, -strlen($action)) === $action && strlen($hook) > strlen($action)) {
+                return [substr($hook, 0, -strlen($action)), $action];
+            }
+        }
+
+        return [null, null];
+    }
+
+    /**
+     * Retrieve webhook IDs based on action and entity
+     *
+     * @param string $hook The hook name to search for (e.g. "ProductAdd")
+     * @param bool $only_active Only the enabled webhooks
+     * @return array The webhook IDs matching the criteria
+     */
+    public static function getIdsByActionEntity($hook, $only_active = true)
+    {
+        list($entity, $action) = self::parseHook($hook);
+        if ($entity === null) {
+            return [];
+        }
+
+        $query = new DbQuery();
+        $query->select('id_webhook');
+        $query->from('webhook');
+        $query->where('FIND_IN_SET("' . pSQL($entity) . '", LOWER(REPLACE(entity, " ", "")))');
+        $query->where('FIND_IN_SET("' . pSQL($action) . '", LOWER(REPLACE(action, " ", "")))');
+        if ($only_active) {
+            $query->where('active = 1');
+        }
+
+        $data = Db::getInstance()->executeS($query);
+
+        return array_column($data ?: [], 'id_webhook');
+    }
+
+    /**
+     * Names of the PrestaShop hooks this webhook listens to (one per action and entity)
+     *
+     * @return array
+     */
+    public function getHookNames()
+    {
+        $names = [];
+        foreach ($this->getEntities() as $entity) {
+            foreach ($this->getActions() as $action) {
+                $names[] = 'actionObject' . ucfirst($entity) . ucfirst($action) . 'After';
+            }
+        }
+
+        return $names;
+    }
+
+    /**
+     * Register the PrestaShop hooks used by this webhook
+     *
+     * @param Module $module
+     */
+    public function registerHooks($module)
+    {
+        foreach ($this->getHookNames() as $hook) {
+            $module->registerHook($hook);
+        }
+    }
+
+    /**
+     * Unregister the hooks used by this webhook, unless another webhook still needs them
+     *
+     * @param Module $module
+     */
+    public function unregisterHooks($module)
+    {
+        foreach ($this->getHookNames() as $hook) {
+            $others = array_diff(self::getIdsByActionEntity(substr($hook, 12, -5), false), [(int) $this->id]);
+            if (!$others) {
+                $module->unregisterHook($hook);
+            }
+        }
+    }
+
+    /**
+     * {@inheritdoc}
+     */
+    public function add($auto_date = true, $null_values = false)
+    {
+        $this->action = self::normalizeList($this->action, true);
+        $this->entity = self::normalizeList($this->entity);
+
+        return parent::add($auto_date, $null_values);
+    }
+
+    /**
+     * {@inheritdoc}
+     */
+    public function update($null_values = false)
+    {
+        $this->action = self::normalizeList($this->action, true);
+        $this->entity = self::normalizeList($this->entity);
+
+        return parent::update($null_values);
     }
 
     /**

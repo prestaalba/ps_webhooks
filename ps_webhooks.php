@@ -56,8 +56,8 @@ class Ps_Webhooks extends Module
 
         $query = 'CREATE TABLE IF NOT EXISTS ' . _DB_PREFIX_ . 'webhook (
             `id_webhook` int(10) unsigned NOT NULL Key AUTO_INCREMENT,
-            `action` varchar(10) NOT NULL,
-            `entity` varchar(100) NOT NULL,
+            `action` varchar(30) NOT NULL,
+            `entity` text NOT NULL,
             `description` text,
             `url` varchar(200) NOT NULL,
             `headers` text,
@@ -68,7 +68,7 @@ class Ps_Webhooks extends Module
         Db::getInstance()->execute($query);
         self::createLogTable();
         WebhookLog::seedDefaults();
-        Configuration::updateValue('PS_WEBHOOKS_SCHEMA', $this->version . '.5');
+        Configuration::updateValue('PS_WEBHOOKS_SCHEMA', $this->version . '.6');
 
         return parent::install();
     }
@@ -81,7 +81,7 @@ class Ps_Webhooks extends Module
      */
     public function ensureSchema()
     {
-        $revision = $this->version . '.5';
+        $revision = $this->version . '.6';
         $previous = Configuration::get('PS_WEBHOOKS_SCHEMA');
         if (Configuration::get('PS_WEBHOOKS_SCHEMA') === $revision) {
             return true;
@@ -90,7 +90,7 @@ class Ps_Webhooks extends Module
         require_once dirname(__FILE__) . '/upgrade/upgrade-1.3.0.php';
         if (upgrade_module_1_3_0($this)) {
             // Logs are enabled by default (only forced the first time)
-            if (!in_array($previous, [$this->version . '.2', $this->version . '.3', $this->version . '.4'], true)) {
+            if (!in_array($previous, [$this->version . '.2', $this->version . '.3', $this->version . '.4', $this->version . '.5'], true)) {
                 Configuration::updateValue('PS_WEBHOOKS_LOG_ENABLED', 1);
             }
             WebhookLog::seedDefaults();
@@ -225,9 +225,13 @@ class Ps_Webhooks extends Module
         $object = $params['object'];
         Hook::exec('actionObjectWebhookSendBefore', ['object' => $object]);
 
+        // A webhook can listen to several actions and entities: send the ones that really happened
+        list(, $action) = Webhook::parseHook($hook_name);
+        $entity = get_class($object);
+
         foreach ($ids_webhooks as $id_webhook) {
             $webhook = new Webhook($id_webhook);
-            self::executeUrl($webhook->url, $webhook->action, $webhook->entity, $object, false, $webhook->headers, (int) $id_webhook);
+            self::executeUrl($webhook->url, $action, $entity, $object, false, $webhook->headers, (int) $id_webhook);
         }
     }
 

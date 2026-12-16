@@ -33,6 +33,16 @@ function upgrade_module_1_3_0($module)
             ADD `max_retries` varchar(3) NULL AFTER `timeout`') && $ok;
     }
 
+    // Webhooks can listen to several actions and entities (comma separated lists)
+    foreach (Db::getInstance()->executeS('SHOW COLUMNS FROM ' . $webhook_table) as $column) {
+        if ($column['Field'] === 'action' && stripos($column['Type'], 'varchar(30)') === false) {
+            $ok = Db::getInstance()->execute('ALTER TABLE ' . $webhook_table . ' MODIFY `action` varchar(30) NOT NULL') && $ok;
+        }
+        if ($column['Field'] === 'entity' && stripos($column['Type'], 'text') === false) {
+            $ok = Db::getInstance()->execute('ALTER TABLE ' . $webhook_table . ' MODIFY `entity` text NOT NULL') && $ok;
+        }
+    }
+
     $ok = Ps_Webhooks::createLogTable() && $ok;
 
     // Clear zero dates that made successful requests look like pending retries

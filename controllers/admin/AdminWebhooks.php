@@ -58,17 +58,13 @@ class AdminWebhooksController extends ModuleAdminController
         $this->fields_list = [
             'action' => [
                 'title' => $this->module->l('Action', 'AdminWebhooks'),
-                'type' => 'select',
-                'list' => $actions,
                 'filter_key' => 'a!action',
-                'filter_type' => 'string',
+                'callback' => 'renderActions',
             ],
             'entity' => [
                 'title' => $this->module->l('Entity', 'AdminWebhooks'),
-                'type' => 'select',
-                'list' => $entities,
                 'filter_key' => 'a!entity',
-                'filter_type' => 'string',
+                'callback' => 'renderEntities',
             ],
             'url' => [
                 'title' => $this->module->l('URL', 'AdminWebhooks'),
@@ -100,6 +96,9 @@ class AdminWebhooksController extends ModuleAdminController
                     'label' => $this->module->l('Action', 'AdminWebhooks'),
                     'name' => 'action',
                     'required' => true,
+                    'multiple' => true,
+                    'size' => 3,
+                    'desc' => $this->module->l('Select one or several actions (Ctrl/Cmd + click).', 'AdminWebhooks'),
                     'options' => [
                         'query' => [
                             ['id' => 'add', 'name' => $this->module->l('Created', 'AdminWebhooks')],
@@ -115,6 +114,9 @@ class AdminWebhooksController extends ModuleAdminController
                     'label' => $this->module->l('Entity', 'AdminWebhooks'),
                     'name' => 'entity',
                     'required' => true,
+                    'multiple' => true,
+                    'size' => 12,
+                    'desc' => $this->module->l('Select one or several entities (Ctrl/Cmd + click).', 'AdminWebhooks'),
                     'options' => [
                         'query' => $resources,
                         'id' => 'class',
@@ -210,6 +212,60 @@ class AdminWebhooksController extends ModuleAdminController
     }
 
     /**
+     * List callback: readable actions
+     */
+    public function renderActions($value)
+    {
+        $labels = [
+            'add' => $this->module->l('Created', 'AdminWebhooks'),
+            'update' => $this->module->l('Updated', 'AdminWebhooks'),
+            'delete' => $this->module->l('Deleted', 'AdminWebhooks'),
+        ];
+
+        return implode(', ', array_map(function ($a) use ($labels) {
+            return isset($labels[$a]) ? $labels[$a] : $a;
+        }, array_filter(explode(',', strtolower($value)))));
+    }
+
+    /**
+     * List callback: entities separated by a comma and a space
+     */
+    public function renderEntities($value)
+    {
+        return Tools::safeOutput(implode(', ', array_filter(explode(',', $value))));
+    }
+
+    /**
+     * Multiple selects are posted as arrays: store them as comma separated lists
+     */
+    public function postProcess()
+    {
+        foreach (['action', 'entity'] as $field) {
+            if (isset($_POST[$field]) && is_array($_POST[$field])) {
+                $_POST[$field] = Webhook::normalizeList($_POST[$field], $field === 'action');
+            }
+        }
+
+        return parent::postProcess();
+    }
+
+    /**
+     * Pre-select the saved values in the multiple selects
+     */
+    public function renderForm()
+    {
+        if ($this->object && $this->object->id) {
+            $this->fields_value['action'] = $this->object->getActions();
+            $this->fields_value['entity'] = $this->object->getEntities();
+        } else {
+            $this->fields_value['action'] = [];
+            $this->fields_value['entity'] = [];
+        }
+
+        return parent::renderForm();
+    }
+
+    /**
      * Make sure the database and tabs are up to date before rendering
      */
     public function init()
@@ -287,7 +343,16 @@ class AdminWebhooksController extends ModuleAdminController
         if ($id = (int) Tools::getValue('id_webhook')) {
             $webhook = new Webhook($id);
 
-            $code = Ps_Webhooks::executeUrl($webhook->url, $webhook->action, $webhook->entity, new $webhook->entity, true, $webhook->headers, (int) $webhook->id);
+            // A webhook can have several actions/entities: test with the first of each
+            $entities = $webhook->getEntities();
+            $actions = $webhook->getActions();
+            $entity = $entities ? $entities[0] : '';
+            if (!$entity || !class_exists($entity) || !is_subclass_of($entity, 'ObjectModel') || !$actions) {
+                $this->errors[] = $this->module->l('Is not possible to test the connection to this URL', 'AdminWebhooks');
+
+                return false;
+            }
+            $code = Ps_Webhooks::executeUrl($webhook->url, $actions[0], $entity, new $entity, true, $webhook->headers, (int) $webhook->id);
             $message = 'HTTP ' . $code;
             if (version_compare(_PS_VERSION_, '9.0', '<')) {
                 $message = '<b>' . $message . '</b>';
@@ -366,9 +431,12 @@ class AdminWebhooksController extends ModuleAdminController
         }
 
         foreach ($webhooks as $w) {
+            unset($w['id_webhook']);
             $webhook = new Webhook();
             $webhook->hydrate($w);
-            $webhook->add();
+            if ($webhook->add()) {
+                $webhook->registerHooks($this->module);
+            }
         }
 
         $this->confirmations[] = $this->module->l('Webhooks imported successfully.', 'AdminWebhooks');
@@ -384,7 +452,7 @@ class AdminWebhooksController extends ModuleAdminController
      */
     protected function beforeDelete($object)
     {
-        $this->module->unregisterHook($object->getHookName());
+        $object->unregisterHooks($this->module);
         return true;
     }
 
@@ -396,7 +464,7 @@ class AdminWebhooksController extends ModuleAdminController
      */
     protected function afterAdd($object)
     {
-        $this->module->registerHook($object->getHookName());
+        $object->registerHooks($this->module);
         return true;
     }
 
@@ -408,7 +476,7 @@ class AdminWebhooksController extends ModuleAdminController
      */
     protected function afterUpdate($object)
     {
-        $this->module->registerHook($object->getHookName());
+        $object->registerHooks($this->module);
         return true;
     }
 }
