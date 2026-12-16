@@ -1,4 +1,4 @@
-[![Minimum PHP Version](https://img.shields.io/badge/php-%3E%3D%205.6.1-8892BF.svg)](https://php.net/)
+[![Minimum PHP Version](https://img.shields.io/badge/php-%3E%3D%207.1-8892BF.svg)](https://php.net/)
 [![Minimum PrestaShop Compatibility](https://img.shields.io/badge/prestashop-%3E%3D%201.7-8892BF.svg)](https://doc.prestashop.com/pages/viewpage.action?pageId=54264853)
 [![GitHub release](https://img.shields.io/github/v/release/prestaalba/ps_webhooks)](https://github.com/prestaalba/ps_webhooks/releases)
 
@@ -39,6 +39,33 @@ Go to the module configuration page in your PrestaShop back office. Create as ma
   }
 }
 ```
+
+**Requirements:** PHP 7.1+ and PrestaShop 1.7+. The optional MCP server tools (`src/`) use PHP 8 attributes and need PHP 8.0+.
+
+### Custom headers
+
+Each webhook can send extra HTTP headers (API token, target host, etc.). In the webhook form, fill the **Headers** field with one `Name: value` per line:
+
+```
+Authorization: Bearer YOUR_API_TOKEN
+X-Api-Key: abc123
+Host: api.example.com
+```
+
+Custom headers override the defaults (`Content-Type`, `Accept`) when they use the same name. `Content-Length`, `Transfer-Encoding` and `Connection` are not allowed. Existing installs are upgraded automatically (a `headers` column is added).
+
+### Logs
+
+Every request sent by a webhook (including tests) is logged under **Advanced Parameters > Webhook logs**: date, URL, HTTP status, duration, connection errors, the headers and JSON body that were sent, and the response received. Values of sensitive headers (Authorization, tokens, keys...) are masked in the log. In the log settings you can disable logging or choose how many days to keep them (30 by default, 0 = forever).
+
+### Redelivery
+
+- **Manual:** use **Resend** on any log (whatever its status) or the button on the log detail page. The stored body is sent again to the webhook's current URL and headers, and the result is logged as a new attempt.
+- **Automatic:** failed deliveries (connection error, timeout, 408, 429, 5xx) are retried up to the configured number of times with increasing delays (1 min, 5 min, 30 min, 2 h, 6 h). Call the cron URL shown in **Webhook logs > Settings** every minute to send them (`* * * * * curl -s "<cron URL>"`). Without a cron job, a few due retries are sent whenever the logs page is opened.
+
+### Settings
+
+Everything is configurable under **Webhook logs > Settings**: response and connection timeouts, redirects, SSL verification, fields removed from the payload, retry count / delays / HTTP codes, cron batch size, log retention, stored body sizes and masked header keywords. The response timeout and the number of automatic retries can also be overridden for each webhook in its form (leave empty to use the global value).
 
 If you need to programmatically add or update custom data to the PrestaShop entity before the webhook is sent, you can use the `actionObjectWebhookSendBefore` hook. The hook is called in the origin file as follows:
 

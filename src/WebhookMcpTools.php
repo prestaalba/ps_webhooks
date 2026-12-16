@@ -25,11 +25,12 @@ class WebhookMcpTools
             'entity' => ['type' => 'string', 'description' => 'Entity class name (e.g., Product, Order, Customer)'],
             'url' => ['type' => 'string', 'description' => 'Remote URL to send the webhook notification'],
             'description' => ['type' => 'string', 'description' => 'Optional description of the webhook', 'default' => ''],
-            'active' => ['type' => 'boolean', 'description' => 'Enable or disable the webhook', 'default' => true]
+            'active' => ['type' => 'boolean', 'description' => 'Enable or disable the webhook', 'default' => true],
+            'headers' => ['type' => 'string', 'description' => 'Optional custom HTTP headers, one "Name: value" per line (e.g. Authorization, X-Api-Key, Host)', 'default' => '']
         ],
         required: ['action', 'entity', 'url']
     )]
-    public function createWebhook(string $action, string $entity, string $url, string $description = '', bool $active = true): string
+    public function createWebhook(string $action, string $entity, string $url, string $description = '', bool $active = true, string $headers = ''): string
     {
         try {
             $webhook = new \Webhook();
@@ -38,6 +39,7 @@ class WebhookMcpTools
             $webhook->url = $url;
             $webhook->description = $description;
             $webhook->active = $active;
+            $webhook->headers = $headers;
 
             if ($webhook->add()) {
                 $module = \Module::getInstanceByName('ps_webhooks');
@@ -64,7 +66,14 @@ class WebhookMcpTools
     {
         try {
             $webhooks = \Db::getInstance()->executeS('SELECT * FROM ' . _DB_PREFIX_ . 'webhook');
-            
+            // Do not expose secret header values (tokens); show only the header names
+            foreach ($webhooks as &$row) {
+                $row['headers'] = implode("\n", array_map(function ($h) {
+                    return strstr($h, ':', true) . ': ***';
+                }, \Webhook::parseHeaders($row['headers'])));
+            }
+            unset($row);
+
             return json_encode([
                 'success' => true,
                 'webhooks' => $webhooks,
@@ -86,11 +95,12 @@ class WebhookMcpTools
             'entity' => ['type' => 'string', 'description' => 'Entity class name'],
             'url' => ['type' => 'string', 'description' => 'Remote URL'],
             'description' => ['type' => 'string', 'description' => 'Description'],
-            'active' => ['type' => 'boolean', 'description' => 'Enable or disable']
+            'active' => ['type' => 'boolean', 'description' => 'Enable or disable'],
+            'headers' => ['type' => 'string', 'description' => 'Custom HTTP headers, one "Name: value" per line (replaces existing headers; empty string clears them)']
         ],
         required: ['id_webhook']
     )]
-    public function updateWebhook(int $id_webhook, ?string $action = null, ?string $entity = null, ?string $url = null, ?string $description = null, ?bool $active = null): string
+    public function updateWebhook(int $id_webhook, ?string $action = null, ?string $entity = null, ?string $url = null, ?string $description = null, ?bool $active = null, ?string $headers = null): string
     {
         try {
             $webhook = new \Webhook($id_webhook);
@@ -103,6 +113,7 @@ class WebhookMcpTools
             if ($url !== null) $webhook->url = $url;
             if ($description !== null) $webhook->description = $description;
             if ($active !== null) $webhook->active = $active;
+            if ($headers !== null) $webhook->headers = $headers;
 
             if ($webhook->update()) {
                 $module = \Module::getInstanceByName('ps_webhooks');
@@ -167,7 +178,7 @@ class WebhookMcpTools
             }
 
             \Module::getInstanceByName('ps_webhooks');
-            $code = \Ps_Webhooks::executeUrl($webhook->url, $webhook->action, $webhook->entity, new $webhook->entity, true);
+            $code = \Ps_Webhooks::executeUrl($webhook->url, $webhook->action, $webhook->entity, new $webhook->entity, true, $webhook->headers, (int) $webhook->id);
 
             if ($code >= 200 && $code < 300) {
                 return json_encode([

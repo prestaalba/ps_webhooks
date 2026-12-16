@@ -131,6 +131,29 @@ class AdminWebhooksController extends ModuleAdminController
                 ],
                 [
                     'type' => 'textarea',
+                    'label' => $this->module->l('Headers', 'AdminWebhooks'),
+                    'name' => 'headers',
+                    'rows' => 4,
+                    'cols' => 110,
+                    'desc' => $this->module->l('Optional custom HTTP headers, one per line, in the format "Name: value". Example: Authorization: Bearer YOUR_TOKEN, X-Api-Key: abc123, Host: api.example.com', 'AdminWebhooks'),
+                ],
+                [
+                    'type' => 'text',
+                    'label' => $this->module->l('Response timeout', 'AdminWebhooks'),
+                    'name' => 'timeout',
+                    'class' => 'fixed-width-sm',
+                    'suffix' => $this->module->l('seconds', 'AdminWebhooks'),
+                    'desc' => $this->module->l('Leave empty to use the global setting (Webhook logs > Settings).', 'AdminWebhooks'),
+                ],
+                [
+                    'type' => 'text',
+                    'label' => $this->module->l('Automatic retries', 'AdminWebhooks'),
+                    'name' => 'max_retries',
+                    'class' => 'fixed-width-sm',
+                    'desc' => $this->module->l('Maximum retries when a delivery fails. 0 = none. Leave empty to use the global setting.', 'AdminWebhooks'),
+                ],
+                [
+                    'type' => 'textarea',
                     'label' => $this->module->l('Description', 'AdminWebhooks'),
                     'name' => 'description',
                     'rows' => 3,
@@ -187,6 +210,16 @@ class AdminWebhooksController extends ModuleAdminController
     }
 
     /**
+     * Make sure the database and tabs are up to date before rendering
+     */
+    public function init()
+    {
+        $this->module->ensureSchema();
+
+        parent::init();
+    }
+
+    /**
      * Initialize the page header toolbar
      */
     public function initPageHeaderToolbar()
@@ -198,6 +231,12 @@ class AdminWebhooksController extends ModuleAdminController
                 'href' => self::$currentIndex . '&add' . $this->table . '&token=' . $this->token,
                 'desc' => $this->module->l('Add new', 'AdminWebhooks'),
                 'icon' => 'process-icon-new',
+            ];
+
+            $this->page_header_toolbar_btn['logs'] = [
+                'href' => $this->context->link->getAdminLink('AdminWebhookLogs'),
+                'desc' => $this->module->l('Logs', 'AdminWebhooks'),
+                'icon' => 'process-icon-preview',
             ];
 
             $this->page_header_toolbar_btn['export_json'] = [
@@ -248,7 +287,7 @@ class AdminWebhooksController extends ModuleAdminController
         if ($id = (int) Tools::getValue('id_webhook')) {
             $webhook = new Webhook($id);
 
-            $code = Ps_Webhooks::executeUrl($webhook->url, $webhook->action, $webhook->entity, new $webhook->entity, true);
+            $code = Ps_Webhooks::executeUrl($webhook->url, $webhook->action, $webhook->entity, new $webhook->entity, true, $webhook->headers, (int) $webhook->id);
             $message = 'HTTP ' . $code;
             if (version_compare(_PS_VERSION_, '9.0', '<')) {
                 $message = '<b>' . $message . '</b>';

@@ -29,9 +29,9 @@ class Ps_Webhooks extends Module
     {
         $this->name = 'ps_webhooks';
         $this->author = 'Experto PrestaShop';
-        $this->version = '1.2.0';
+        $this->version = '1.3.0';
         $this->tab = 'others';
-        $this->ps_versions_compliancy = ['min' => '1.7', 'max' => _PS_VERSION_];
+        $this->ps_versions_compliancy = ['min' => '1.7.0.0', 'max' => _PS_VERSION_];
         $this->bootstrap = true;
 
         parent::__construct();
@@ -51,15 +51,8 @@ class Ps_Webhooks extends Module
      */
     public function install()
     {
-        $tab = new Tab();
-        $tab->class_name = 'AdminWebhooks';
-        $tab->id_parent = Tab::getIdFromClassName('AdminAdvancedParameters');
-        $tab->module = $this->name;
-        $languages = Language::getLanguages(false);
-        foreach ($languages as $language) {
-            $tab->name[$language['id_lang']] = $this->l('Webhooks');
-        }
-        $tab->add();
+        $this->installTab('AdminWebhooks', $this->l('Webhooks'));
+        $this->installTab('AdminWebhookLogs', $this->l('Webhook logs'));
 
         $query = 'CREATE TABLE IF NOT EXISTS ' . _DB_PREFIX_ . 'webhook (
             `id_webhook` int(10) unsigned NOT NULL Key AUTO_INCREMENT,
@@ -67,11 +60,101 @@ class Ps_Webhooks extends Module
             `entity` varchar(100) NOT NULL,
             `description` text,
             `url` varchar(200) NOT NULL,
+            `headers` text,
+            `timeout` varchar(5) DEFAULT NULL,
+            `max_retries` varchar(3) DEFAULT NULL,
             `active` tinyint(1) NOT NULL DEFAULT 1
         ) ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8;';
         Db::getInstance()->execute($query);
+        self::createLogTable();
+        WebhookLog::seedDefaults();
+        Configuration::updateValue('PS_WEBHOOKS_SCHEMA', $this->version . '.4');
 
         return parent::install();
+    }
+
+    /**
+     * Make sure the database schema and tabs match this version, even when the
+     * upgrade script did not run (e.g. files replaced manually). Runs once per version.
+     *
+     * @return bool
+     */
+    public function ensureSchema()
+    {
+        $revision = $this->version . '.4';
+        $previous = Configuration::get('PS_WEBHOOKS_SCHEMA');
+        if (Configuration::get('PS_WEBHOOKS_SCHEMA') === $revision) {
+            return true;
+        }
+
+        require_once dirname(__FILE__) . '/upgrade/upgrade-1.3.0.php';
+        if (upgrade_module_1_3_0($this)) {
+            // Logs are enabled by default (only forced the first time)
+            if (!in_array($previous, [$this->version . '.2', $this->version . '.3'], true)) {
+                Configuration::updateValue('PS_WEBHOOKS_LOG_ENABLED', 1);
+            }
+            WebhookLog::seedDefaults();
+            Configuration::updateValue('PS_WEBHOOKS_SCHEMA', $revision);
+
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * Create a back office tab under Advanced Parameters (if it does not exist)
+     *
+     * @param string $class_name Controller class name (without "Controller")
+     * @param string $name Tab name
+     * @return bool
+     */
+    public function installTab($class_name, $name)
+    {
+        if (Tab::getIdFromClassName($class_name)) {
+            return true;
+        }
+
+        $tab = new Tab();
+        $tab->class_name = $class_name;
+        $tab->id_parent = Tab::getIdFromClassName('AdminAdvancedParameters');
+        $tab->module = $this->name;
+        foreach (Language::getLanguages(false) as $language) {
+            $tab->name[$language['id_lang']] = $name;
+        }
+
+        return (bool) $tab->add();
+    }
+
+    /**
+     * Create the table that stores the webhook delivery logs
+     *
+     * @return bool
+     */
+    public static function createLogTable()
+    {
+        return Db::getInstance()->execute('CREATE TABLE IF NOT EXISTS `' . _DB_PREFIX_ . 'webhook_log` (
+            `id_webhook_log` int(10) unsigned NOT NULL AUTO_INCREMENT,
+            `id_webhook` int(10) unsigned NOT NULL DEFAULT 0,
+            `action` varchar(10) NOT NULL,
+            `entity` varchar(100) NOT NULL,
+            `url` varchar(500) NOT NULL,
+            `test` tinyint(1) NOT NULL DEFAULT 0,
+            `request_headers` text,
+            `request_body` mediumtext,
+            `http_code` int(5) NOT NULL DEFAULT 0,
+            `response_body` text,
+            `error` text,
+            `duration` int(10) unsigned NOT NULL DEFAULT 0,
+            `attempt` tinyint(3) unsigned NOT NULL DEFAULT 1,
+            `id_origin` int(10) unsigned NOT NULL DEFAULT 0,
+            `next_retry` datetime DEFAULT NULL,
+            `date_add` datetime NOT NULL,
+            PRIMARY KEY (`id_webhook_log`),
+            KEY `date_add` (`date_add`),
+            KEY `id_webhook` (`id_webhook`),
+            KEY `next_retry` (`next_retry`)
+        ) ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8mb4;');
     }
 
     /**
@@ -81,12 +164,22 @@ class Ps_Webhooks extends Module
      */
     public function uninstall()
     {
-        $id_tab = Tab::getIdFromClassName('AdminWebhooks');
-        if ($id_tab) {
-            $tab = new Tab($id_tab);
-            $tab->delete();
+        foreach (['AdminWebhooks', 'AdminWebhookLogs'] as $class_name) {
+            $id_tab = Tab::getIdFromClassName($class_name);
+            if ($id_tab) {
+                $tab = new Tab($id_tab);
+                $tab->delete();
+            }
         }
-        Db::getInstance()->execute('DROP table ' . _DB_PREFIX_ . 'webhook');
+        Db::getInstance()->execute('DROP TABLE IF EXISTS ' . _DB_PREFIX_ . 'webhook');
+        Db::getInstance()->execute('DROP TABLE IF EXISTS ' . _DB_PREFIX_ . 'webhook_log');
+        Configuration::deleteByName('PS_WEBHOOKS_LOG_ENABLED');
+        Configuration::deleteByName('PS_WEBHOOKS_LOG_RETENTION');
+        Configuration::deleteByName('PS_WEBHOOKS_SCHEMA');
+        Configuration::deleteByName('PS_WEBHOOKS_TIMEOUT');
+        foreach (WebhookLog::SETTINGS as $setting) {
+            Configuration::deleteByName($setting);
+        }
 
         return parent::uninstall();
     }
@@ -134,21 +227,23 @@ class Ps_Webhooks extends Module
 
         foreach ($ids_webhooks as $id_webhook) {
             $webhook = new Webhook($id_webhook);
-            self::executeUrl($webhook->url, $webhook->action, $webhook->entity, $object);
+            self::executeUrl($webhook->url, $webhook->action, $webhook->entity, $object, false, $webhook->headers, (int) $id_webhook);
         }
     }
 
     /**
      * Send HTTP request to the specified URL to trigger the webhook
-     * 
+     *
      * @param string $url The target URL for the webhook
      * @param string $action The action performed (add, update, delete)
      * @param string $entity The type of entity concerned
      * @param object $object The object to send
      * @param bool $test If true, performs a connection test
-    * @return int|bool HTTP code or false on error
+     * @param string|null $headers Custom headers, one "Name: value" per line (e.g. Authorization, Host, X-Api-Key)
+     * @param int $id_webhook Webhook ID (used to link the log entry)
+     * @return int|bool HTTP code (0 if the connection failed) or false on error
      */
-    public static function executeUrl($url, $action, $entity, $object, $test = false)
+    public static function executeUrl($url, $action, $entity, $object, $test = false, $headers = null, $id_webhook = 0)
     {
         // Security: Validate that the entity is a valid class inheriting from ObjectModel
         if (!class_exists($entity) || !is_subclass_of($entity, 'ObjectModel')) {
@@ -157,43 +252,101 @@ class Ps_Webhooks extends Module
 
         // Security: Filter sensitive data before sending
         $object_vars = get_object_vars($object);
-        unset($object_vars['passwd']);
-        unset($object_vars['secure_key']);
-        unset($object_vars['password']);
+        foreach (WebhookLog::getExcludedFields() as $field) {
+            unset($object_vars[$field]);
+        }
+
+        $body = json_encode(['action' => $action, 'entity' => $entity, 'data' => $object_vars], JSON_PARTIAL_OUTPUT_ON_ERROR);
+
+        return self::sendRequest($url, $body, $headers, [
+            'id_webhook' => $id_webhook,
+            'action' => $action,
+            'entity' => $entity,
+            'test' => $test,
+        ]);
+    }
+
+    /**
+     * Send a JSON body to a webhook URL, log the result and schedule a retry if it failed
+     *
+     * @param string $url Target URL
+     * @param string $body JSON body
+     * @param string|null $headers Custom headers (one "Name: value" per line)
+     * @param array $meta id_webhook, action, entity, test
+     * @param int $attempt Attempt number (1 = first delivery)
+     * @param int $id_origin ID of the log of the first attempt (0 if this is the first)
+     * @param bool $auto_retry Schedule an automatic retry when it fails
+     * @return int HTTP code (0 if the connection failed)
+     */
+    public static function sendRequest($url, $body, $headers, array $meta, $attempt = 1, $id_origin = 0, $auto_retry = true)
+    {
+        // Default headers, which custom headers can override (matched by name, case-insensitive)
+        $http_headers = ['content-type' => 'Content-Type: application/json', 'accept' => 'Accept: application/json'];
+        foreach (Webhook::parseHeaders($headers) as $header) {
+            $http_headers[strtolower(strstr($header, ':', true))] = $header;
+        }
+
+        // Keep (a truncated copy of) the response for the logs
+        $response = '';
+        $max_response = WebhookLog::getMaxResponse();
+        $webhook = !empty($meta['id_webhook']) ? new Webhook((int) $meta['id_webhook']) : null;
+        $has_webhook = $webhook && Validate::isLoadedObject($webhook);
+        $timeout = $has_webhook && (int) $webhook->timeout > 0 ? (int) $webhook->timeout : WebhookLog::getTimeout();
+        $max_retries = $has_webhook && $webhook->max_retries !== null && $webhook->max_retries !== '' ? (int) $webhook->max_retries : null;
+        $started = microtime(true);
 
         $curl = curl_init($url);
-        $curl_options = [
+        curl_setopt_array($curl, [
             CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_NOBODY => true,
-            CURLOPT_HTTPHEADER => [
-                'Content-Type: application/json',
-                'Accept: application/json'
-            ],
-            CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_FORBID_REUSE => true,
-            CURLOPT_CONNECTTIMEOUT => 3,
-            CURLOPT_TIMEOUT => 3,
-            // Security: Enable SSL verification to prevent MITM attacks when using HTTPS
-            CURLOPT_SSL_VERIFYHOST => Tools::usingSecureMode(),
-            CURLOPT_SSL_VERIFYPEER => Tools::usingSecureMode(),
-            CURLOPT_POST => true,
-            CURLOPT_POSTFIELDS => json_encode(['action' => $action, 'entity' => $entity, 'data' => $object_vars]),
-        ];
-        curl_setopt_array($curl, $curl_options);
+            CURLOPT_WRITEFUNCTION => function ($ch, $chunk) use (&$response, $max_response) {
+                if (strlen($response) < $max_response) {
+                    $response .= substr($chunk, 0, $max_response - strlen($response));
+                }
 
-        if ($test) {
-            $curl_options = [
-                CURLOPT_NOBODY => false,
-                CURLOPT_FORBID_REUSE => false,
-            ];
-            curl_setopt_array($curl, $curl_options);
-        }
+                return strlen($chunk);
+            },
+            CURLOPT_HTTPHEADER => array_values($http_headers),
+            CURLOPT_FOLLOWLOCATION => WebhookLog::followRedirects(),
+            CURLOPT_MAXREDIRS => 5,
+            CURLOPT_FORBID_REUSE => !empty($meta['test']) ? false : true,
+            CURLOPT_CONNECTTIMEOUT => WebhookLog::getConnectTimeout(),
+            CURLOPT_TIMEOUT => $timeout,
+            // Security: SSL verification to prevent MITM attacks (configurable: auto / always / never)
+            // VERIFYHOST only accepts 0 or 2 (true/1 is deprecated and raises a PHP Notice)
+            CURLOPT_SSL_VERIFYHOST => WebhookLog::verifySsl() ? 2 : 0,
+            CURLOPT_SSL_VERIFYPEER => WebhookLog::verifySsl(),
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => $body,
+        ]);
 
         curl_exec($curl);
 
-        $code = curl_getinfo($curl, CURLINFO_HTTP_CODE);
+        $code = (int) curl_getinfo($curl, CURLINFO_HTTP_CODE);
+        $error = curl_errno($curl) ? '[' . curl_errno($curl) . '] ' . curl_error($curl) : '';
 
         curl_close($curl);
+
+        $next_retry = null;
+        if ($auto_retry && empty($meta['test'])) {
+            $next_retry = WebhookLog::getNextRetry($code, $attempt, $max_retries);
+        }
+
+        WebhookLog::record([
+            'id_webhook' => $meta['id_webhook'],
+            'action' => $meta['action'],
+            'entity' => $meta['entity'],
+            'url' => $url,
+            'test' => !empty($meta['test']),
+            'request_headers' => WebhookLog::maskHeaders(array_values($http_headers)),
+            'request_body' => $body,
+            'http_code' => $code,
+            'response_body' => $response,
+            'error' => $error,
+            'duration' => (int) round((microtime(true) - $started) * 1000),
+            'attempt' => $attempt,
+            'id_origin' => $id_origin,
+            'next_retry' => $next_retry,
+        ]);
 
         return $code;
     }
