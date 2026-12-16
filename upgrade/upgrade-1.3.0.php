@@ -35,6 +35,11 @@ function upgrade_module_1_3_0($module)
 
     $ok = Ps_Webhooks::createLogTable() && $ok;
 
+    // Clear zero dates that made successful requests look like pending retries
+    if (Db::getInstance()->executeS('SHOW COLUMNS FROM `' . _DB_PREFIX_ . 'webhook_log` LIKE "next_retry"')) {
+        Db::getInstance()->execute('UPDATE `' . _DB_PREFIX_ . 'webhook_log` SET next_retry = NULL WHERE next_retry < "1000-01-01"');
+    }
+
     // Columns added after the first 1.3.0 build (retries)
     $log_table = '`' . _DB_PREFIX_ . 'webhook_log`';
     if (!Db::getInstance()->executeS('SHOW COLUMNS FROM ' . $log_table . ' LIKE "attempt"')) {

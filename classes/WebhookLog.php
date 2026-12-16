@@ -277,6 +277,10 @@ class WebhookLog extends ObjectModel
         if (!Validate::isLoadedObject($webhook) || (!$manual && !$webhook->active)) {
             return false;
         }
+        // Automatic retries only concern failed deliveries
+        if (!$manual && (!self::isRetryable($log->http_code) || $log->test)) {
+            return false;
+        }
         // A truncated body would be an invalid JSON
         if (!$log->request_body || strlen($log->request_body) >= self::getMaxBody()) {
             return false;
@@ -304,7 +308,7 @@ class WebhookLog extends ObjectModel
         $limit = $limit ?: self::getCronBatch();
         $ids = Db::getInstance()->executeS(
             'SELECT id_webhook_log FROM `' . _DB_PREFIX_ . 'webhook_log`
-             WHERE next_retry IS NOT NULL AND next_retry <= "' . pSQL(date('Y-m-d H:i:s')) . '"
+             WHERE next_retry IS NOT NULL AND next_retry > "1000-01-01" AND next_retry <= "' . pSQL(date('Y-m-d H:i:s')) . '"
              ORDER BY next_retry ASC LIMIT ' . (int) $limit
         );
 
@@ -398,7 +402,7 @@ class WebhookLog extends ObjectModel
                 'next_retry' => empty($data['next_retry']) ? null : pSQL($data['next_retry']),
                 'date_add' => date('Y-m-d H:i:s'),
             ];
-            $result = Db::getInstance()->insert('webhook_log', $row);
+            $result = Db::getInstance()->insert('webhook_log', $row, true);
 
             // Occasionally purge old entries
             if (mt_rand(1, 50) === 1) {

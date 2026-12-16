@@ -68,7 +68,7 @@ class Ps_Webhooks extends Module
         Db::getInstance()->execute($query);
         self::createLogTable();
         WebhookLog::seedDefaults();
-        Configuration::updateValue('PS_WEBHOOKS_SCHEMA', $this->version . '.4');
+        Configuration::updateValue('PS_WEBHOOKS_SCHEMA', $this->version . '.5');
 
         return parent::install();
     }
@@ -81,7 +81,7 @@ class Ps_Webhooks extends Module
      */
     public function ensureSchema()
     {
-        $revision = $this->version . '.4';
+        $revision = $this->version . '.5';
         $previous = Configuration::get('PS_WEBHOOKS_SCHEMA');
         if (Configuration::get('PS_WEBHOOKS_SCHEMA') === $revision) {
             return true;
@@ -90,7 +90,7 @@ class Ps_Webhooks extends Module
         require_once dirname(__FILE__) . '/upgrade/upgrade-1.3.0.php';
         if (upgrade_module_1_3_0($this)) {
             // Logs are enabled by default (only forced the first time)
-            if (!in_array($previous, [$this->version . '.2', $this->version . '.3'], true)) {
+            if (!in_array($previous, [$this->version . '.2', $this->version . '.3', $this->version . '.4'], true)) {
                 Configuration::updateValue('PS_WEBHOOKS_LOG_ENABLED', 1);
             }
             WebhookLog::seedDefaults();
