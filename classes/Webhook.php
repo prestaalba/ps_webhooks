@@ -96,7 +96,7 @@ class Webhook extends ObjectModel
     public static function parseHeaders($raw, &$errors = [])
     {
         $headers = [];
-        foreach (preg_split('/\r\n|\r|\n/', (string) $raw) as $line) {
+        foreach (preg_split('/\r\n|\r|\n|<br\s*\/?>/i', (string) $raw) as $line) {
             $line = trim($line);
             if ($line === '') {
                 continue;
@@ -110,6 +110,33 @@ class Webhook extends ObjectModel
         }
 
         return $headers;
+    }
+
+    /**
+     * Headers actually sent for a webhook: the global headers (settings) overridden by the
+     * webhook's own headers. A header with an empty value ("X-Api-Key:") removes the global one.
+     *
+     * @param string|null $webhook_headers Raw headers of the webhook
+     * @return array Header lines, "Name: value"
+     */
+    public static function getEffectiveHeaders($webhook_headers)
+    {
+        $merged = [];
+        $lines = array_merge(
+            self::parseHeaders(Configuration::get('PS_WEBHOOKS_HEADERS')),
+            self::parseHeaders($webhook_headers)
+        );
+        foreach ($lines as $line) {
+            $name = strtolower(strstr($line, ':', true));
+            $value = trim(substr(strstr($line, ':'), 1));
+            if ($value === '') {
+                unset($merged[$name]);
+            } else {
+                $merged[$name] = $line;
+            }
+        }
+
+        return array_values($merged);
     }
 
     /**

@@ -282,7 +282,7 @@ class Ps_Webhooks extends Module
     {
         // Default headers, which custom headers can override (matched by name, case-insensitive)
         $http_headers = ['content-type' => 'Content-Type: application/json', 'accept' => 'Accept: application/json'];
-        foreach (Webhook::parseHeaders($headers) as $header) {
+        foreach (Webhook::getEffectiveHeaders($headers) as $header) {
             $http_headers[strtolower(strstr($header, ':', true))] = $header;
         }
 

@@ -52,6 +52,8 @@ X-Api-Key: abc123
 Host: api.example.com
 ```
 
+Headers can also be set once for all webhooks under **Webhook logs > Settings > Default headers**. A webhook's own headers are added to them and override those with the same name; an empty value (e.g. `X-Api-Key:`) removes a default header for that webhook.
+
 Custom headers override the defaults (`Content-Type`, `Accept`) when they use the same name. `Content-Length`, `Transfer-Encoding` and `Connection` are not allowed. Existing installs are upgraded automatically (a `headers` column is added).
 
 ### Logs

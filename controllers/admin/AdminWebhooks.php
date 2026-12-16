@@ -135,7 +135,7 @@ class AdminWebhooksController extends ModuleAdminController
                     'name' => 'headers',
                     'rows' => 4,
                     'cols' => 110,
-                    'desc' => $this->module->l('Optional custom HTTP headers, one per line, in the format "Name: value". Example: Authorization: Bearer YOUR_TOKEN, X-Api-Key: abc123, Host: api.example.com', 'AdminWebhooks'),
+                    'desc' => $this->module->l('Optional HTTP headers for this webhook, one per line, in the format "Name: value" (e.g. Authorization: Bearer YOUR_TOKEN, Host: api.example.com). They are added to the default headers (Webhook logs > Settings) and override those with the same name; use an empty value (e.g. "X-Api-Key:") to remove a default header.', 'AdminWebhooks'),
                 ],
                 [
                     'type' => 'text',

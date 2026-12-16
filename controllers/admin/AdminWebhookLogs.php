@@ -57,6 +57,13 @@ class AdminWebhookLogsController extends ModuleAdminController
                 'title' => $this->module->l('Delivery', 'AdminWebhookLogs'),
                 'icon' => 'icon-cogs',
                 'fields' => [
+                    'PS_WEBHOOKS_HEADERS' => [
+                        'title' => $this->module->l('Default headers', 'AdminWebhookLogs'),
+                        'type' => 'textarea',
+                        'cols' => 70,
+                        'rows' => 4,
+                        'desc' => $this->module->l('Headers sent with every webhook, one "Name: value" per line (e.g. X-Api-Key: abc123). Each webhook can override them with its own headers; a header with an empty value (e.g. "X-Api-Key:") removes the default one for that webhook.', 'AdminWebhookLogs'),
+                    ],
                     'PS_WEBHOOKS_TIMEOUT' => [
                         'title' => $this->module->l('Response timeout', 'AdminWebhookLogs'),
                         'type' => 'text',
@@ -205,6 +212,22 @@ class AdminWebhookLogsController extends ModuleAdminController
                 'icon' => 'process-icon-delete',
             ];
         }
+    }
+
+    /**
+     * Validate the default headers before saving the settings
+     */
+    public function processUpdateOptions()
+    {
+        $invalid = [];
+        Webhook::parseHeaders(Tools::getValue('PS_WEBHOOKS_HEADERS'), $invalid);
+        if ($invalid) {
+            $this->errors[] = $this->module->l('Invalid HTTP header(s)', 'AdminWebhookLogs') . ': ' . Tools::safeOutput(implode(', ', $invalid));
+
+            return false;
+        }
+
+        return parent::processUpdateOptions();
     }
 
     public function init()
