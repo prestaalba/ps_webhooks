@@ -373,6 +373,29 @@ class AdminWebhooksController extends ModuleAdminController
     }
 
     /**
+     * PrestaShop validates every field against the raw request (Tools::getValue). Since the
+     * form fields are not named "action" / "entity", give it the converted values during
+     * the validation only (the request parameter "action" must not exist when the
+     * controller picks the process to run).
+     */
+    public function validateRules($class_name = false)
+    {
+        $submitted = Tools::isSubmit('submitAdd' . $this->table) || Tools::isSubmit('submitAdd' . $this->table . 'AndStay');
+        if ($submitted) {
+            $_POST['action'] = Webhook::normalizeList(Tools::getValue('webhook_actions', []), true);
+            $_POST['entity'] = Webhook::normalizeList(Tools::getValue('webhook_entities', []));
+        }
+
+        try {
+            return parent::validateRules($class_name);
+        } finally {
+            if ($submitted) {
+                unset($_POST['action'], $_POST['entity']);
+            }
+        }
+    }
+
+    /**
      * Load the dropdown script
      */
     public function setMedia($isNewTheme = false)
