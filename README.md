@@ -85,7 +85,7 @@ Every request sent by a webhook (including tests) is logged under **Advanced Par
 
 ### Settings
 
-Everything is configurable: delivery, retries and alerts under **Advanced Parameters > Webhooks** (below the list), log options under **Webhook logs**: response and connection timeouts, redirects, SSL verification, fields removed from the payload, retry count / delays / HTTP codes, cron batch size, log retention, stored body sizes and masked header keywords. The response timeout and the number of automatic retries can also be overridden for each webhook in its form (leave empty to use the global value).
+Everything is configurable. Under **Advanced Parameters > Webhooks** (below the list): response and connection timeouts, redirects, SSL verification, fields removed from the payload, retry count / delays / HTTP codes, cron batch size, default headers, delivery mode and failure alerts. Under **Webhook logs**: logging on/off, retention, stored body sizes and masked header keywords. The response timeout and the number of automatic retries can also be overridden for each webhook in its form (leave empty to use the global value).
 
 If you need to programmatically add or update custom data to the PrestaShop entity before the webhook is sent, you can use the `actionObjectWebhookSendBefore` hook. The hook is called in the origin file as follows:
 
