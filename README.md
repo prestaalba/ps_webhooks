@@ -54,13 +54,13 @@ X-Api-Key: abc123
 Host: api.example.com
 ```
 
-Headers can also be set once for all webhooks under **Webhook logs > Settings > Default headers**. A webhook's own headers are added to them and override those with the same name; an empty value (e.g. `X-Api-Key:`) removes a default header for that webhook.
+Headers can also be set once for all webhooks under **Advanced Parameters > Webhooks > Default headers** (settings section below the list). A webhook's own headers are added to them and override those with the same name; an empty value (e.g. `X-Api-Key:`) removes a default header for that webhook.
 
 Custom headers override the defaults (`Content-Type`, `Accept`) when they use the same name. `Content-Length`, `Transfer-Encoding` and `Connection` are not allowed. Existing installs are upgraded automatically (a `headers` column is added).
 
 ### Delivery mode
 
-By default webhooks are sent **after the response** has been delivered to the visitor (PHP-FPM), so a slow endpoint does not slow the shop. Under **Webhook logs > Settings > Delivery mode** you can also choose **Queue** (requests are stored and sent by the cron URL, logs must be enabled) or **Immediately**. Test and Resend are always immediate.
+By default webhooks are sent **after the response** has been delivered to the visitor (PHP-FPM), so a slow endpoint does not slow the shop. Under **Webhooks > Delivery > Delivery mode** you can also choose **Queue** (requests are stored and sent by the cron URL, logs must be enabled) or **Immediately**. Test and Resend are always immediate.
 
 ### Header placeholders
 
@@ -68,7 +68,7 @@ Header values (default and per webhook) can contain placeholders filled in when 
 
 ### Alerts
 
-An email is sent when a webhook fails a configurable number of requests in a row (5 by default, retries count), once, until it succeeds again. Recipients default to the shop email. Configure it under **Webhook logs > Settings > Alerts**.
+An email is sent when a webhook fails a configurable number of requests in a row (5 by default, retries count), once, until it succeeds again. Recipients default to the shop email. Configure it under **Webhooks > Alerts**.
 
 ### Tests
 
@@ -81,11 +81,11 @@ Every request sent by a webhook (including tests) is logged under **Advanced Par
 ### Redelivery
 
 - **Manual:** use **Resend** on any log (whatever its status) or the button on the log detail page. The stored body is sent again to the webhook's current URL and headers, and the result is logged as a new attempt.
-- **Automatic:** failed deliveries (connection error, timeout, 408, 429, 5xx) are retried up to the configured number of times with increasing delays (1 min, 5 min, 30 min, 2 h, 6 h). Call the cron URL shown in **Webhook logs > Settings** every minute to send them (`* * * * * curl -s "<cron URL>"`). Without a cron job, a few due retries are sent whenever the logs page is opened.
+- **Automatic:** failed deliveries (connection error, timeout, 408, 429, 5xx) are retried up to the configured number of times with increasing delays (1 min, 5 min, 30 min, 2 h, 6 h). Call the cron URL shown in **Webhooks > Retries** every minute to send them (`* * * * * curl -s "<cron URL>"`). Without a cron job, a few due retries are sent whenever the logs page is opened.
 
 ### Settings
 
-Everything is configurable under **Webhook logs > Settings**: response and connection timeouts, redirects, SSL verification, fields removed from the payload, retry count / delays / HTTP codes, cron batch size, log retention, stored body sizes and masked header keywords. The response timeout and the number of automatic retries can also be overridden for each webhook in its form (leave empty to use the global value).
+Everything is configurable: delivery, retries and alerts under **Advanced Parameters > Webhooks** (below the list), log options under **Webhook logs**: response and connection timeouts, redirects, SSL verification, fields removed from the payload, retry count / delays / HTTP codes, cron batch size, log retention, stored body sizes and masked header keywords. The response timeout and the number of automatic retries can also be overridden for each webhook in its form (leave empty to use the global value).
 
 If you need to programmatically add or update custom data to the PrestaShop entity before the webhook is sent, you can use the `actionObjectWebhookSendBefore` hook. The hook is called in the origin file as follows:
 

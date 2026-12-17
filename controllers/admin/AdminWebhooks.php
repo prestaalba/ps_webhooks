@@ -137,7 +137,7 @@ class AdminWebhooksController extends ModuleAdminController
                     'name' => 'headers',
                     'rows' => 4,
                     'cols' => 110,
-                    'desc' => $this->module->l('Optional HTTP headers for this webhook, one per line, in the format "Name: value" (e.g. Authorization: Bearer YOUR_TOKEN, Host: api.example.com). They are added to the default headers (Webhook logs > Settings) and override those with the same name; use an empty value (e.g. "X-Api-Key:") to remove a default header. Values can contain placeholders: {{shop_url}}, {{shop_domain}}, {{shop_name}}, {{entity}}, {{entity_id}}, {{action}}, {{webhook_id}}, {{attempt}}, {{timestamp}}, {{date}}.', 'AdminWebhooks'),
+                    'desc' => $this->module->l('Optional HTTP headers for this webhook, one per line, in the format "Name: value" (e.g. Authorization: Bearer YOUR_TOKEN, Host: api.example.com). They are added to the default headers (Settings below) and override those with the same name; use an empty value (e.g. "X-Api-Key:") to remove a default header. Values can contain placeholders: {{shop_url}}, {{shop_domain}}, {{shop_name}}, {{entity}}, {{entity_id}}, {{action}}, {{webhook_id}}, {{attempt}}, {{timestamp}}, {{date}}.', 'AdminWebhooks'),
                 ],
                 [
                     'type' => 'text',
@@ -145,7 +145,7 @@ class AdminWebhooksController extends ModuleAdminController
                     'name' => 'timeout',
                     'class' => 'fixed-width-sm',
                     'suffix' => $this->module->l('seconds', 'AdminWebhooks'),
-                    'desc' => $this->module->l('Leave empty to use the global setting (Webhook logs > Settings).', 'AdminWebhooks'),
+                    'desc' => $this->module->l('Leave empty to use the global setting (Settings below).', 'AdminWebhooks'),
                 ],
                 [
                     'type' => 'text',
@@ -188,6 +188,129 @@ class AdminWebhooksController extends ModuleAdminController
         ];
 
         $this->fields_options = [
+            'delivery' => [
+                'title' => $this->module->l('Delivery', 'AdminWebhooks'),
+                'icon' => 'icon-cogs',
+                'fields' => [
+                    'PS_WEBHOOKS_HEADERS' => [
+                        'title' => $this->module->l('Default headers', 'AdminWebhooks'),
+                        'type' => 'textarea',
+                        'cols' => 70,
+                        'rows' => 4,
+                        'desc' => $this->module->l('Headers sent with every webhook, one "Name: value" per line (e.g. X-Api-Key: abc123). Each webhook can override them with its own headers; a header with an empty value (e.g. "X-Api-Key:") removes the default one for that webhook. Placeholders: {{shop_url}}, {{shop_domain}}, {{shop_name}}, {{entity}}, {{entity_id}}, {{action}}, {{webhook_id}}, {{attempt}}, {{timestamp}}, {{date}}.', 'AdminWebhooks'),
+                    ],
+                    'PS_WEBHOOKS_DELIVERY' => [
+                        'title' => $this->module->l('Delivery mode', 'AdminWebhooks'),
+                        'type' => 'select',
+                        'cast' => 'intval',
+                        'identifier' => 'id',
+                        'list' => [
+                            ['id' => 1, 'name' => $this->module->l('After the response (does not slow the shop)', 'AdminWebhooks')],
+                            ['id' => 2, 'name' => $this->module->l('Queue, sent by cron (requires the cron job)', 'AdminWebhooks')],
+                            ['id' => 0, 'name' => $this->module->l('Immediately (the shop waits for the response)', 'AdminWebhooks')],
+                        ],
+                        'desc' => $this->module->l('"After the response" sends the webhook once the page has been delivered to the visitor (best with PHP-FPM). "Queue" stores the request and sends it from the cron URL; it needs logs enabled. Test and Resend are always immediate.', 'AdminWebhooks'),
+                    ],
+                    'PS_WEBHOOKS_TIMEOUT' => [
+                        'title' => $this->module->l('Response timeout', 'AdminWebhooks'),
+                        'type' => 'text',
+                        'validation' => 'isUnsignedInt',
+                        'cast' => 'intval',
+                        'class' => 'fixed-width-sm',
+                        'suffix' => $this->module->l('seconds', 'AdminWebhooks'),
+                        'desc' => $this->module->l('Seconds to wait for the response. The shop waits this long on each send, so keep it as low as your endpoint allows. Can be overridden per webhook.', 'AdminWebhooks'),
+                    ],
+                    'PS_WEBHOOKS_CONNECT_TIMEOUT' => [
+                        'title' => $this->module->l('Connection timeout', 'AdminWebhooks'),
+                        'type' => 'text',
+                        'validation' => 'isUnsignedInt',
+                        'cast' => 'intval',
+                        'class' => 'fixed-width-sm',
+                        'suffix' => $this->module->l('seconds', 'AdminWebhooks'),
+                        'desc' => $this->module->l('Seconds allowed to connect to the target.', 'AdminWebhooks'),
+                    ],
+                    'PS_WEBHOOKS_FOLLOW_REDIRECTS' => [
+                        'title' => $this->module->l('Follow redirects', 'AdminWebhooks'),
+                        'type' => 'bool',
+                        'validation' => 'isBool',
+                        'cast' => 'intval',
+                        'desc' => $this->module->l('If enabled, the body and headers (including tokens) are also sent to the redirect target.', 'AdminWebhooks'),
+                    ],
+                    'PS_WEBHOOKS_SSL_VERIFY' => [
+                        'title' => $this->module->l('Verify SSL certificate', 'AdminWebhooks'),
+                        'type' => 'select',
+                        'cast' => 'intval',
+                        'identifier' => 'id',
+                        'list' => [['id' => 0, 'name' => $this->module->l('Auto', 'AdminWebhooks')], ['id' => 1, 'name' => $this->module->l('Always', 'AdminWebhooks')], ['id' => 2, 'name' => $this->module->l('Never', 'AdminWebhooks')]],
+                        'desc' => $this->module->l('Auto verifies the certificate only when the shop itself uses HTTPS.', 'AdminWebhooks'),
+                    ],
+                    'PS_WEBHOOKS_EXCLUDED_FIELDS' => [
+                        'title' => $this->module->l('Fields never sent', 'AdminWebhooks'),
+                        'type' => 'text',
+                        'class' => 'fixed-width-xxl',
+                        'desc' => $this->module->l('Comma separated entity fields removed from the payload (e.g. passwd, secure_key, password).', 'AdminWebhooks'),
+                    ],
+                ],
+                'submit' => ['title' => $this->module->l('Save', 'AdminWebhooks')],
+            ],
+            'retries' => [
+                'title' => $this->module->l('Retries', 'AdminWebhooks'),
+                'icon' => 'icon-refresh',
+                'fields' => [
+                    'PS_WEBHOOKS_MAX_RETRIES' => [
+                        'title' => $this->module->l('Automatic retries', 'AdminWebhooks'),
+                        'type' => 'text',
+                        'validation' => 'isUnsignedInt',
+                        'cast' => 'intval',
+                        'class' => 'fixed-width-sm',
+                        'suffix' => $this->module->l('times', 'AdminWebhooks'),
+                        'desc' => $this->module->l('Retries are sent by calling this URL from a cron job, e.g. every minute:', 'AdminWebhooks') . '<br><code>' . Tools::safeOutput($this->context->link->getModuleLink($this->module->name, 'cron', ['token' => WebhookLog::getCronToken()])) . '</code>' . '<br>' . $this->module->l('0 = disabled. Can be overridden per webhook.', 'AdminWebhooks'),
+                    ],
+                    'PS_WEBHOOKS_RETRY_DELAYS' => [
+                        'title' => $this->module->l('Delays between retries', 'AdminWebhooks'),
+                        'type' => 'text',
+                        'class' => 'fixed-width-xxl',
+                        'desc' => $this->module->l('Minutes to wait before each retry, comma separated (the last value is reused). Example: 1,5,30,120,360', 'AdminWebhooks'),
+                    ],
+                    'PS_WEBHOOKS_RETRY_CODES' => [
+                        'title' => $this->module->l('Retry on', 'AdminWebhooks'),
+                        'type' => 'text',
+                        'class' => 'fixed-width-xxl',
+                        'desc' => $this->module->l('HTTP codes that trigger a retry, comma separated. Use Nxx for a class and 0 for connection errors and timeouts. Example: 0,408,429,5xx', 'AdminWebhooks'),
+                    ],
+                    'PS_WEBHOOKS_CRON_BATCH' => [
+                        'title' => $this->module->l('Retries per cron run', 'AdminWebhooks'),
+                        'type' => 'text',
+                        'validation' => 'isUnsignedInt',
+                        'cast' => 'intval',
+                        'class' => 'fixed-width-sm',
+                        'desc' => $this->module->l('Maximum number of retries sent each time the cron URL is called.', 'AdminWebhooks'),
+                    ],
+                ],
+                'submit' => ['title' => $this->module->l('Save', 'AdminWebhooks')],
+            ],
+            'alerts' => [
+                'title' => $this->module->l('Alerts', 'AdminWebhooks'),
+                'icon' => 'icon-envelope',
+                'fields' => [
+                    'PS_WEBHOOKS_ALERT_THRESHOLD' => [
+                        'title' => $this->module->l('Alert after', 'AdminWebhooks'),
+                        'type' => 'text',
+                        'validation' => 'isUnsignedInt',
+                        'cast' => 'intval',
+                        'class' => 'fixed-width-sm',
+                        'suffix' => $this->module->l('consecutive failures', 'AdminWebhooks'),
+                        'desc' => $this->module->l('Sends an email when a webhook fails this many requests in a row (retries count). Sent once, until the webhook succeeds again. 0 = disabled.', 'AdminWebhooks'),
+                    ],
+                    'PS_WEBHOOKS_ALERT_EMAILS' => [
+                        'title' => $this->module->l('Alert recipients', 'AdminWebhooks'),
+                        'type' => 'text',
+                        'class' => 'fixed-width-xxl',
+                        'desc' => $this->module->l('Comma separated email addresses. Empty = the shop email.', 'AdminWebhooks'),
+                    ],
+                ],
+                'submit' => ['title' => $this->module->l('Save', 'AdminWebhooks')],
+            ],
             'import' => [
                 'title' => $this->module->l('Import Webhooks', 'AdminWebhooks'),
                 'icon' => 'icon-cogs',
@@ -196,7 +319,6 @@ class AdminWebhooksController extends ModuleAdminController
                         'title' => $this->module->l('JSON file', 'AdminWebhooks'),
                         'type' => 'file',
                         'name' => 'import_json',
-                        'required' => true,
                     ],
                 ],
                 'submit' => [
@@ -271,6 +393,10 @@ class AdminWebhooksController extends ModuleAdminController
     public function init()
     {
         $this->module->ensureSchema();
+        // Fallback when no cron job is set up: send a few due retries when an admin opens this page
+        if (Tools::getValue('action') !== 'test') {
+            WebhookLog::processRetries(3);
+        }
 
         parent::init();
     }
@@ -381,7 +507,21 @@ class AdminWebhooksController extends ModuleAdminController
      */
     public function processUpdateOptions()
     {
-        return $this->processImportJson();
+        $invalid = [];
+        Webhook::parseHeaders(Tools::getValue('PS_WEBHOOKS_HEADERS'), $invalid);
+        if ($invalid) {
+            $this->errors[] = $this->module->l('Invalid HTTP header(s)', 'AdminWebhooks') . ': ' . Tools::safeOutput(implode(', ', $invalid));
+
+            return false;
+        }
+
+        // The settings and the JSON import share the same form
+        $saved = parent::processUpdateOptions();
+        if (isset($_FILES['import_json']) && $_FILES['import_json']['error'] !== UPLOAD_ERR_NO_FILE) {
+            return $this->processImportJson() && $saved;
+        }
+
+        return $saved;
     }
 
     /**
