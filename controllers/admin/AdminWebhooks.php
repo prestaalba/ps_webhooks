@@ -94,11 +94,11 @@ class AdminWebhooksController extends ModuleAdminController
                 [
                     'type' => 'select',
                     'label' => $this->module->l('Action', 'AdminWebhooks'),
-                    'name' => 'action',
+                    'name' => 'webhook_actions',
                     'required' => true,
                     'multiple' => true,
-                    'size' => 3,
-                    'desc' => $this->module->l('Select one or several actions (Ctrl/Cmd + click).', 'AdminWebhooks'),
+                    'class' => 'pswh-multiselect',
+                    'desc' => $this->module->l('Select one or several actions.', 'AdminWebhooks'),
                     'options' => [
                         'query' => [
                             ['id' => 'add', 'name' => $this->module->l('Created', 'AdminWebhooks')],
@@ -112,11 +112,11 @@ class AdminWebhooksController extends ModuleAdminController
                 [
                     'type' => 'select',
                     'label' => $this->module->l('Entity', 'AdminWebhooks'),
-                    'name' => 'entity',
+                    'name' => 'webhook_entities',
                     'required' => true,
                     'multiple' => true,
-                    'size' => 12,
-                    'desc' => $this->module->l('Select one or several entities (Ctrl/Cmd + click).', 'AdminWebhooks'),
+                    'class' => 'pswh-multiselect',
+                    'desc' => $this->module->l('Select one or several entities.', 'AdminWebhooks'),
                     'options' => [
                         'query' => $resources,
                         'id' => 'class',
@@ -358,17 +358,37 @@ class AdminWebhooksController extends ModuleAdminController
     }
 
     /**
-     * Multiple selects are posted as arrays: store them as comma separated lists
+     * The multiple selects (webhook_actions, webhook_entities) are posted as arrays:
+     * store them as comma separated lists. They cannot be named "action" because the
+     * admin controller uses that request parameter to choose the method to run.
      */
-    public function postProcess()
+    protected function copyFromPost(&$object, $table)
     {
-        foreach (['action', 'entity'] as $field) {
-            if (isset($_POST[$field]) && is_array($_POST[$field])) {
-                $_POST[$field] = Webhook::normalizeList($_POST[$field], $field === 'action');
-            }
-        }
+        parent::copyFromPost($object, $table);
 
-        return parent::postProcess();
+        if (Tools::isSubmit('submitAdd' . $table) || Tools::isSubmit('submitAdd' . $table . 'AndStay')) {
+            $object->action = Webhook::normalizeList(Tools::getValue('webhook_actions', []), true);
+            $object->entity = Webhook::normalizeList(Tools::getValue('webhook_entities', []));
+        }
+    }
+
+    /**
+     * Load the dropdown script
+     */
+    public function setMedia($isNewTheme = false)
+    {
+        parent::setMedia($isNewTheme);
+
+        $path = $this->module->getPathUri() . 'views/';
+        $this->addCSS($path . 'css/multiselect.css');
+        $this->addJS($path . 'js/multiselect.js');
+        Media::addJsDef(['pswhMultiselect' => [
+            'placeholder' => $this->module->l('Select...', 'AdminWebhooks'),
+            'selected' => $this->module->l('selected', 'AdminWebhooks'),
+            'all' => $this->module->l('Select all', 'AdminWebhooks'),
+            'none' => $this->module->l('Clear', 'AdminWebhooks'),
+            'search' => $this->module->l('Search...', 'AdminWebhooks'),
+        ]]);
     }
 
     /**
@@ -377,11 +397,11 @@ class AdminWebhooksController extends ModuleAdminController
     public function renderForm()
     {
         if ($this->object && $this->object->id) {
-            $this->fields_value['action'] = $this->object->getActions();
-            $this->fields_value['entity'] = $this->object->getEntities();
+            $this->fields_value['webhook_actions'] = $this->object->getActions();
+            $this->fields_value['webhook_entities'] = $this->object->getEntities();
         } else {
-            $this->fields_value['action'] = [];
-            $this->fields_value['entity'] = [];
+            $this->fields_value['webhook_actions'] = [];
+            $this->fields_value['webhook_entities'] = [];
         }
 
         return parent::renderForm();
