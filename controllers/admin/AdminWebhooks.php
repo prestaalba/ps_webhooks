@@ -137,7 +137,7 @@ class AdminWebhooksController extends ModuleAdminController
                     'name' => 'headers',
                     'rows' => 4,
                     'cols' => 110,
-                    'desc' => $this->module->l('Optional HTTP headers for this webhook, one per line, in the format "Name: value" (e.g. Authorization: Bearer YOUR_TOKEN, Host: api.example.com). They are added to the default headers (Webhook logs > Settings) and override those with the same name; use an empty value (e.g. "X-Api-Key:") to remove a default header.', 'AdminWebhooks'),
+                    'desc' => $this->module->l('Optional HTTP headers for this webhook, one per line, in the format "Name: value" (e.g. Authorization: Bearer YOUR_TOKEN, Host: api.example.com). They are added to the default headers (Webhook logs > Settings) and override those with the same name; use an empty value (e.g. "X-Api-Key:") to remove a default header. Values can contain placeholders: {{shop_url}}, {{shop_domain}}, {{shop_name}}, {{entity}}, {{entity_id}}, {{action}}, {{webhook_id}}, {{attempt}}, {{timestamp}}, {{date}}.', 'AdminWebhooks'),
                 ],
                 [
                     'type' => 'text',

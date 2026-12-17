@@ -62,7 +62,19 @@ class AdminWebhookLogsController extends ModuleAdminController
                         'type' => 'textarea',
                         'cols' => 70,
                         'rows' => 4,
-                        'desc' => $this->module->l('Headers sent with every webhook, one "Name: value" per line (e.g. X-Api-Key: abc123). Each webhook can override them with its own headers; a header with an empty value (e.g. "X-Api-Key:") removes the default one for that webhook.', 'AdminWebhookLogs'),
+                        'desc' => $this->module->l('Headers sent with every webhook, one "Name: value" per line (e.g. X-Api-Key: abc123). Each webhook can override them with its own headers; a header with an empty value (e.g. "X-Api-Key:") removes the default one for that webhook. Placeholders: {{shop_url}}, {{shop_domain}}, {{shop_name}}, {{entity}}, {{entity_id}}, {{action}}, {{webhook_id}}, {{attempt}}, {{timestamp}}, {{date}}.', 'AdminWebhookLogs'),
+                    ],
+                    'PS_WEBHOOKS_DELIVERY' => [
+                        'title' => $this->module->l('Delivery mode', 'AdminWebhookLogs'),
+                        'type' => 'select',
+                        'cast' => 'intval',
+                        'identifier' => 'id',
+                        'list' => [
+                            ['id' => 1, 'name' => $this->module->l('After the response (does not slow the shop)', 'AdminWebhookLogs')],
+                            ['id' => 2, 'name' => $this->module->l('Queue, sent by cron (requires the cron job)', 'AdminWebhookLogs')],
+                            ['id' => 0, 'name' => $this->module->l('Immediately (the shop waits for the response)', 'AdminWebhookLogs')],
+                        ],
+                        'desc' => $this->module->l('"After the response" sends the webhook once the page has been delivered to the visitor (best with PHP-FPM). "Queue" stores the request and sends it from the cron URL; it needs logs enabled. Test and Resend are always immediate.', 'AdminWebhookLogs'),
                     ],
                     'PS_WEBHOOKS_TIMEOUT' => [
                         'title' => $this->module->l('Response timeout', 'AdminWebhookLogs'),
@@ -138,6 +150,28 @@ class AdminWebhookLogsController extends ModuleAdminController
                         'cast' => 'intval',
                         'class' => 'fixed-width-sm',
                         'desc' => $this->module->l('Maximum number of retries sent each time the cron URL is called.', 'AdminWebhookLogs'),
+                    ],
+                ],
+                'submit' => ['title' => $this->module->l('Save', 'AdminWebhookLogs')],
+            ],
+            'alerts' => [
+                'title' => $this->module->l('Alerts', 'AdminWebhookLogs'),
+                'icon' => 'icon-envelope',
+                'fields' => [
+                    'PS_WEBHOOKS_ALERT_THRESHOLD' => [
+                        'title' => $this->module->l('Alert after', 'AdminWebhookLogs'),
+                        'type' => 'text',
+                        'validation' => 'isUnsignedInt',
+                        'cast' => 'intval',
+                        'class' => 'fixed-width-sm',
+                        'suffix' => $this->module->l('consecutive failures', 'AdminWebhookLogs'),
+                        'desc' => $this->module->l('Sends an email when a webhook fails this many requests in a row (retries count). Sent once, until the webhook succeeds again. 0 = disabled.', 'AdminWebhookLogs'),
+                    ],
+                    'PS_WEBHOOKS_ALERT_EMAILS' => [
+                        'title' => $this->module->l('Alert recipients', 'AdminWebhookLogs'),
+                        'type' => 'text',
+                        'class' => 'fixed-width-xxl',
+                        'desc' => $this->module->l('Comma separated email addresses. Empty = the shop email.', 'AdminWebhookLogs'),
                     ],
                 ],
                 'submit' => ['title' => $this->module->l('Save', 'AdminWebhookLogs')],
@@ -279,6 +313,9 @@ class AdminWebhookLogsController extends ModuleAdminController
     public function renderStatus($code, $row)
     {
         $code = (int) $code;
+        if ($code === WebhookLog::STATUS_PENDING) {
+            return '<span class="badge badge-info">' . $this->module->l('Pending', 'AdminWebhookLogs') . '</span>';
+        }
         if ($code >= 200 && $code < 300) {
             $class = 'success';
         } elseif ($code >= 300 && $code < 400) {

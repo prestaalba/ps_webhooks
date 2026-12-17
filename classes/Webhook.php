@@ -113,6 +113,22 @@ class Webhook extends ObjectModel
     }
 
     /**
+     * Replace {{placeholders}} in a text. Unknown placeholders are left untouched.
+     *
+     * @param string $text
+     * @param array $vars Name => value
+     * @return string
+     */
+    public static function replacePlaceholders($text, array $vars)
+    {
+        return preg_replace_callback('/\{\{\s*([a-z_]+)\s*\}\}/i', function ($m) use ($vars) {
+            $key = strtolower($m[1]);
+
+            return array_key_exists($key, $vars) ? (string) $vars[$key] : $m[0];
+        }, (string) $text);
+    }
+
+    /**
      * Headers actually sent for a webhook: the global headers (settings) overridden by the
      * webhook's own headers. A header with an empty value ("X-Api-Key:") removes the global one.
      *

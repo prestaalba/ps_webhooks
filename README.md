@@ -58,6 +58,22 @@ Headers can also be set once for all webhooks under **Webhook logs > Settings > 
 
 Custom headers override the defaults (`Content-Type`, `Accept`) when they use the same name. `Content-Length`, `Transfer-Encoding` and `Connection` are not allowed. Existing installs are upgraded automatically (a `headers` column is added).
 
+### Delivery mode
+
+By default webhooks are sent **after the response** has been delivered to the visitor (PHP-FPM), so a slow endpoint does not slow the shop. Under **Webhook logs > Settings > Delivery mode** you can also choose **Queue** (requests are stored and sent by the cron URL, logs must be enabled) or **Immediately**. Test and Resend are always immediate.
+
+### Header placeholders
+
+Header values (default and per webhook) can contain placeholders filled in when the request is sent: `{{shop_url}}`, `{{shop_domain}}`, `{{shop_name}}`, `{{entity}}`, `{{entity_id}}`, `{{action}}`, `{{webhook_id}}`, `{{attempt}}`, `{{timestamp}}`, `{{date}}`. Example: `X-Source: {{shop_domain}}/{{entity}}/{{entity_id}}`.
+
+### Alerts
+
+An email is sent when a webhook fails a configurable number of requests in a row (5 by default, retries count), once, until it succeeds again. Recipients default to the shop email. Configure it under **Webhook logs > Settings > Alerts**.
+
+### Tests
+
+Unit tests (no PrestaShop needed): `phpunit` from the module folder (PHPUnit 9). They also run on GitHub Actions. Exclude `tests/`, `.github/` and `phpunit.xml` from the package you upload to PrestaShop.
+
 ### Logs
 
 Every request sent by a webhook (including tests) is logged under **Advanced Parameters > Webhook logs**: date, URL, HTTP status, duration, connection errors, the headers and JSON body that were sent, and the response received. Values of sensitive headers (Authorization, tokens, keys...) are masked in the log. In the log settings you can disable logging or choose how many days to keep them (30 by default, 0 = forever).

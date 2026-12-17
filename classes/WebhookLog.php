@@ -21,11 +21,20 @@ class WebhookLog extends ObjectModel
     const DEFAULT_TIMEOUT = 30;
     const DEFAULT_MAX_RETRIES = 3;
 
+    /** Delivery modes: send during the request / right after the response is sent / through the queue (cron) */
+    const DELIVERY_IMMEDIATE = 0;
+    const DELIVERY_AFTER_RESPONSE = 1;
+    const DELIVERY_QUEUE = 2;
+
+    /** http_code of a request waiting in the queue */
+    const STATUS_PENDING = -1;
+
     /** All the module settings (Configuration keys) */
     const SETTINGS = [
         'PS_WEBHOOKS_TIMEOUT', 'PS_WEBHOOKS_CONNECT_TIMEOUT', 'PS_WEBHOOKS_FOLLOW_REDIRECTS', 'PS_WEBHOOKS_SSL_VERIFY',
         'PS_WEBHOOKS_MAX_RETRIES', 'PS_WEBHOOKS_RETRY_DELAYS', 'PS_WEBHOOKS_RETRY_CODES', 'PS_WEBHOOKS_CRON_BATCH',
         'PS_WEBHOOKS_EXCLUDED_FIELDS', 'PS_WEBHOOKS_MASKED_HEADERS', 'PS_WEBHOOKS_HEADERS',
+        'PS_WEBHOOKS_DELIVERY', 'PS_WEBHOOKS_ALERT_THRESHOLD', 'PS_WEBHOOKS_ALERT_EMAILS',
         'PS_WEBHOOKS_LOG_ENABLED', 'PS_WEBHOOKS_LOG_RETENTION', 'PS_WEBHOOKS_MAX_BODY', 'PS_WEBHOOKS_MAX_RESPONSE',
     ];
 
@@ -89,6 +98,9 @@ class WebhookLog extends ObjectModel
             'PS_WEBHOOKS_LOG_RETENTION' => self::DEFAULT_RETENTION_DAYS,
             'PS_WEBHOOKS_MAX_BODY' => self::MAX_BODY / 1024,
             'PS_WEBHOOKS_MAX_RESPONSE' => self::MAX_RESPONSE / 1024,
+            'PS_WEBHOOKS_DELIVERY' => self::DELIVERY_AFTER_RESPONSE,
+            'PS_WEBHOOKS_ALERT_THRESHOLD' => 5,
+            'PS_WEBHOOKS_ALERT_EMAILS' => '',
         ];
         foreach ($defaults as $key => $value) {
             if (!Configuration::hasKey($key)) {
@@ -270,6 +282,11 @@ class WebhookLog extends ObjectModel
             return false;
         }
 
+        // Still waiting in the queue: send it now and fill this entry
+        if ((int) $log->http_code === self::STATUS_PENDING) {
+            return self::sendPending($log->id);
+        }
+
         // This entry is being handled: no automatic retry anymore
         Db::getInstance()->execute('UPDATE `' . _DB_PREFIX_ . 'webhook_log` SET next_retry = NULL WHERE id_webhook_log = ' . (int) $log->id);
 
@@ -402,7 +419,13 @@ class WebhookLog extends ObjectModel
                 'next_retry' => empty($data['next_retry']) ? null : pSQL($data['next_retry']),
                 'date_add' => date('Y-m-d H:i:s'),
             ];
-            $result = Db::getInstance()->insert('webhook_log', $row, true);
+            if (!empty($data['id_log'])) {
+                // Complete a queued entry instead of creating a new one
+                unset($row['id_webhook'], $row['action'], $row['entity'], $row['date_add'], $row['id_origin'], $row['request_headers'], $row['request_body']);
+                $result = Db::getInstance()->update('webhook_log', $row, 'id_webhook_log = ' . (int) $data['id_log'], 0, true);
+            } else {
+                $result = Db::getInstance()->insert('webhook_log', $row, true);
+            }
 
             // Occasionally purge old entries
             if (mt_rand(1, 50) === 1) {
@@ -412,6 +435,164 @@ class WebhookLog extends ObjectModel
             return (bool) $result;
         } catch (Exception $e) {
             return false;
+        }
+    }
+
+    /**
+     * @return int One of the DELIVERY_* constants
+     */
+    public static function getDeliveryMode()
+    {
+        $mode = (int) self::conf('PS_WEBHOOKS_DELIVERY', self::DELIVERY_AFTER_RESPONSE);
+
+        return in_array($mode, [self::DELIVERY_IMMEDIATE, self::DELIVERY_AFTER_RESPONSE, self::DELIVERY_QUEUE], true) ? $mode : self::DELIVERY_AFTER_RESPONSE;
+    }
+
+    /**
+     * Put a request in the queue: it is sent by the next cron run
+     *
+     * @param array $data id_webhook, action, entity, url, request_headers (masked), request_body
+     * @return bool
+     */
+    public static function enqueue(array $data)
+    {
+        return self::record($data + [
+            'test' => false,
+            'response_body' => '',
+            'error' => '',
+            'duration' => 0,
+            'attempt' => 1,
+            'id_origin' => 0,
+            'http_code' => self::STATUS_PENDING,
+            'next_retry' => date('Y-m-d H:i:s'),
+        ]);
+    }
+
+    /**
+     * Send a queued request and store the result in the same log entry
+     *
+     * @param int $id_log
+     * @return int|false HTTP code, false if it could not be sent
+     */
+    public static function sendPending($id_log)
+    {
+        $log = new WebhookLog((int) $id_log);
+        if (!Validate::isLoadedObject($log)) {
+            return false;
+        }
+
+        $webhook = new Webhook((int) $log->id_webhook);
+        $reason = '';
+        if (!Validate::isLoadedObject($webhook) || !$webhook->active) {
+            $reason = 'Webhook deleted or disabled';
+        } elseif (!$log->request_body || strlen($log->request_body) >= self::getMaxBody()) {
+            $reason = 'Request body too large to be queued (see "Max stored request size")';
+        }
+        if ($reason) {
+            Db::getInstance()->execute('UPDATE `' . _DB_PREFIX_ . 'webhook_log` SET next_retry = NULL, http_code = 0, error = "' . pSQL($reason) . '" WHERE id_webhook_log = ' . (int) $log->id);
+
+            return false;
+        }
+
+        return Ps_Webhooks::sendRequest(
+            $webhook->url,
+            $log->request_body,
+            $webhook->headers,
+            ['id_webhook' => $webhook->id, 'action' => $log->action, 'entity' => $log->entity, 'test' => false],
+            1,
+            0,
+            true,
+            (int) $log->id
+        );
+    }
+
+    /**
+     * Whether a list of HTTP codes, newest first, ends a streak of failures exactly now:
+     * the last $threshold deliveries failed and the one before succeeded (or there is none).
+     *
+     * @param array $codes HTTP codes, newest first ($threshold + 1 values are enough)
+     * @param int $threshold Number of consecutive failures that triggers an alert (0 = disabled)
+     * @return bool
+     */
+    public static function isFailureStreak(array $codes, $threshold)
+    {
+        $threshold = (int) $threshold;
+        if ($threshold < 1 || count($codes) < $threshold) {
+            return false;
+        }
+        $failed = function ($code) {
+            return (int) $code < 200 || (int) $code >= 300;
+        };
+        foreach (array_slice($codes, 0, $threshold) as $code) {
+            if (!$failed($code)) {
+                return false;
+            }
+        }
+
+        return !isset($codes[$threshold]) || !$failed($codes[$threshold]) ? true : false;
+    }
+
+    /**
+     * Send an email when a webhook has just reached the configured number of consecutive failures
+     *
+     * @param int $id_webhook
+     */
+    public static function checkAlert($id_webhook)
+    {
+        try {
+            $threshold = (int) self::conf('PS_WEBHOOKS_ALERT_THRESHOLD', 5);
+            if ($threshold < 1 || !$id_webhook) {
+                return;
+            }
+
+            $rows = Db::getInstance()->executeS(
+                'SELECT http_code, url, error FROM `' . _DB_PREFIX_ . 'webhook_log`
+                 WHERE id_webhook = ' . (int) $id_webhook . ' AND test = 0 AND http_code <> ' . self::STATUS_PENDING . '
+                 ORDER BY id_webhook_log DESC LIMIT ' . ($threshold + 1)
+            );
+            if (!$rows || !self::isFailureStreak(array_column($rows, 'http_code'), $threshold)) {
+                return;
+            }
+
+            self::sendAlert((int) $id_webhook, $rows[0], $threshold);
+        } catch (Exception $e) {
+            // An alert must never break the shop
+        }
+    }
+
+    /**
+     * @param int $id_webhook
+     * @param array $last Last log row (http_code, url, error)
+     * @param int $failures Consecutive failures
+     */
+    protected static function sendAlert($id_webhook, array $last, $failures)
+    {
+        $recipients = self::getList('PS_WEBHOOKS_ALERT_EMAILS', (string) Configuration::get('PS_SHOP_EMAIL'));
+        if (!$recipients) {
+            return;
+        }
+
+        $id_lang = (int) Configuration::get('PS_LANG_DEFAULT');
+        $mails_dir = _PS_MODULE_DIR_ . 'ps_webhooks/mails/';
+        if (!is_dir($mails_dir . Language::getIsoById($id_lang))) {
+            $id_lang = (int) Language::getIdByIso('en') ?: $id_lang;
+        }
+
+        $context = Context::getContext();
+        $vars = [
+            '{webhook_id}' => $id_webhook,
+            '{url}' => Tools::safeOutput($last['url']),
+            '{failures}' => $failures,
+            '{status}' => (int) $last['http_code'] ?: 'connection error',
+            '{error}' => Tools::safeOutput($last['error'] ?: '-'),
+            '{logs_url}' => $context->link->getAdminLink('AdminWebhookLogs'),
+        ];
+        $subject = '[' . Configuration::get('PS_SHOP_NAME') . '] Webhook #' . $id_webhook . ' failed ' . $failures . ' times in a row';
+
+        foreach ($recipients as $to) {
+            if (Validate::isEmail($to)) {
+                Mail::Send($id_lang, 'webhook_alert', $subject, $vars, $to, null, null, null, null, null, $mails_dir);
+            }
         }
     }
 
