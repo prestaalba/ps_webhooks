@@ -94,7 +94,8 @@ class AdminWebhooksController extends ModuleAdminController
                 [
                     'type' => 'select',
                     'label' => $this->module->l('Action', 'AdminWebhooks'),
-                    'name' => 'webhook_actions',
+                    'name' => 'webhook_actions[]',
+                    'id' => 'webhook_actions',
                     'required' => true,
                     'multiple' => true,
                     'class' => 'pswh-multiselect',
@@ -112,7 +113,8 @@ class AdminWebhooksController extends ModuleAdminController
                 [
                     'type' => 'select',
                     'label' => $this->module->l('Entity', 'AdminWebhooks'),
-                    'name' => 'webhook_entities',
+                    'name' => 'webhook_entities[]',
+                    'id' => 'webhook_entities',
                     'required' => true,
                     'multiple' => true,
                     'class' => 'pswh-multiselect',
@@ -425,15 +427,19 @@ class AdminWebhooksController extends ModuleAdminController
 
         if ($submitted) {
             // Form redisplayed after a validation error: keep what was selected
-            $this->fields_value['webhook_actions'] = (array) Tools::getValue('webhook_actions', []);
-            $this->fields_value['webhook_entities'] = (array) Tools::getValue('webhook_entities', []);
+            $actions = (array) Tools::getValue('webhook_actions', []);
+            $entities = (array) Tools::getValue('webhook_entities', []);
         } elseif ($webhook && $webhook->id) {
-            $this->fields_value['webhook_actions'] = $webhook->getActions();
-            $this->fields_value['webhook_entities'] = $webhook->getEntities();
+            $actions = $webhook->getActions();
+            $entities = $webhook->getEntities();
         } else {
-            $this->fields_value['webhook_actions'] = [];
-            $this->fields_value['webhook_entities'] = [];
+            $actions = $entities = [];
         }
+
+        // The form template looks the selected values up under the field name, "[]" included.
+        // An empty list would make PrestaShop read a property that does not exist: use [''] instead.
+        $this->fields_value['webhook_actions[]'] = $actions ?: [''];
+        $this->fields_value['webhook_entities[]'] = $entities ?: [''];
 
         return parent::renderForm();
     }
