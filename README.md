@@ -8,7 +8,11 @@ Trigger real-time notifications on PrestaShop events attaching object data in JS
 
 ## Install
 
-[Donwload a zip release](https://github.com/prestaalba/ps_webhooks/releases) and install it like any other module.
+[Download a zip release](https://github.com/prestaalba/ps_webhooks/releases) and install it like any other module (**Module Manager > Upload a module**).
+
+**Upgrading:** upload the new zip over the installed module (do not uninstall it, you would lose your webhooks), then open **Advanced Parameters > Webhooks** once. The database is updated automatically (new columns, log table, tabs) and your webhooks and settings are kept.
+
+**Languages:** English, French and Spanish.
 
 ## Use
 
@@ -42,7 +46,7 @@ Go to the module configuration page in your PrestaShop back office. Create as ma
 
 **Requirements:** PHP 7.1+ and PrestaShop 1.7+. The optional MCP server tools (`src/`) use PHP 8 attributes and need PHP 8.0+.
 
-A webhook can listen to **several actions and several entities** at once: select them with Ctrl/Cmd + click in the webhook form (e.g. Created + Updated + Deleted on Product and Order). Each request carries the action and entity that actually triggered it.
+A webhook can listen to **several actions and several entities** at once: pick them in the dropdowns of the webhook form (tick the boxes; the entity list has a search box), e.g. Created + Updated + Deleted on Product and Order. Each request carries the action and entity that actually triggered it.
 
 ### Custom headers
 
@@ -56,7 +60,7 @@ Host: api.example.com
 
 Headers can also be set once for all webhooks under **Advanced Parameters > Webhooks > Default headers** (settings section below the list). A webhook's own headers are added to them and override those with the same name; an empty value (e.g. `X-Api-Key:`) removes a default header for that webhook.
 
-Custom headers override the defaults (`Content-Type`, `Accept`) when they use the same name. `Content-Length`, `Transfer-Encoding` and `Connection` are not allowed. Existing installs are upgraded automatically (a `headers` column is added).
+Custom headers override the defaults (`Content-Type`, `Accept`) when they use the same name. `Content-Length`, `Transfer-Encoding` and `Connection` are not allowed. 
 
 ### Delivery mode
 
@@ -70,6 +74,10 @@ Header values (default and per webhook) can contain placeholders filled in when 
 
 An email is sent when a webhook fails a configurable number of requests in a row (5 by default, retries count), once, until it succeeds again. Recipients default to the shop email. Configure it under **Webhooks > Alerts**.
 
+### Building the package
+
+The **Build package** GitHub Action creates the zip (with the right folder name, without tests and CI files) on every push and pull request, available as a workflow artifact. Pushing a tag such as `v1.3.0` (it must match the module version) also attaches it to a GitHub release.
+
 ### Tests
 
 Unit tests (no PrestaShop needed): `phpunit` from the module folder (PHPUnit 9). They also run on GitHub Actions. Exclude `tests/`, `.github/` and `phpunit.xml` from the package you upload to PrestaShop.
@@ -81,7 +89,7 @@ Every request sent by a webhook (including tests) is logged under **Advanced Par
 ### Redelivery
 
 - **Manual:** use **Resend** on any log (whatever its status) or the button on the log detail page. The stored body is sent again to the webhook's current URL and headers, and the result is logged as a new attempt.
-- **Automatic:** failed deliveries (connection error, timeout, 408, 429, 5xx) are retried up to the configured number of times with increasing delays (1 min, 5 min, 30 min, 2 h, 6 h). Call the cron URL shown in **Webhooks > Retries** every minute to send them (`* * * * * curl -s "<cron URL>"`). Without a cron job, a few due retries are sent whenever the logs page is opened.
+- **Automatic:** failed deliveries (connection error, timeout, 408, 429, 5xx) are retried up to the configured number of times with increasing delays (1 min, 5 min, 30 min, 2 h, 6 h). Call the cron URL shown in **Webhooks > Retries** every minute to send them (`* * * * * curl -s "<cron URL>"`). Without a cron job, a few due retries are sent whenever the Webhooks or Webhook logs page is opened.
 
 ### Settings
 
