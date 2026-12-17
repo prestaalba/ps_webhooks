@@ -1,4 +1,4 @@
-[![Minimum PHP Version](https://img.shields.io/badge/php-%3E%3D%205.6.1-8892BF.svg)](https://php.net/)
+[![Minimum PHP Version](https://img.shields.io/badge/php-%3E%3D%207.1-8892BF.svg)](https://php.net/)
 [![Minimum PrestaShop Compatibility](https://img.shields.io/badge/prestashop-%3E%3D%201.7-8892BF.svg)](https://doc.prestashop.com/pages/viewpage.action?pageId=54264853)
 [![GitHub release](https://img.shields.io/github/v/release/prestaalba/ps_webhooks)](https://github.com/prestaalba/ps_webhooks/releases)
 
@@ -8,7 +8,11 @@ Trigger real-time notifications on PrestaShop events attaching object data in JS
 
 ## Install
 
-[Donwload a zip release](https://github.com/prestaalba/ps_webhooks/releases) and install it like any other module.
+[Download a zip release](https://github.com/prestaalba/ps_webhooks/releases) and install it like any other module (**Module Manager > Upload a module**).
+
+**Upgrading:** upload the new zip over the installed module (do not uninstall it, you would lose your webhooks), then open **Advanced Parameters > Webhooks** once. The database is updated automatically (new columns, log table, tabs) and your webhooks and settings are kept.
+
+**Languages:** English, French and Spanish.
 
 ## Use
 
@@ -39,6 +43,57 @@ Go to the module configuration page in your PrestaShop back office. Create as ma
   }
 }
 ```
+
+**Requirements:** PHP 7.1+ and PrestaShop 1.7+. The optional MCP server tools (`src/`) use PHP 8 attributes and need PHP 8.0+.
+
+A webhook can listen to **several actions and several entities** at once: pick them in the dropdowns of the webhook form (tick the boxes; the entity list has a search box), e.g. Created + Updated + Deleted on Product and Order. Each request carries the action and entity that actually triggered it.
+
+### Custom headers
+
+Each webhook can send extra HTTP headers (API token, target host, etc.). In the webhook form, fill the **Headers** field with one `Name: value` per line:
+
+```
+Authorization: Bearer YOUR_API_TOKEN
+X-Api-Key: abc123
+Host: api.example.com
+```
+
+Headers can also be set once for all webhooks under **Advanced Parameters > Webhooks > Default headers** (settings section below the list). A webhook's own headers are added to them and override those with the same name; an empty value (e.g. `X-Api-Key:`) removes a default header for that webhook.
+
+Custom headers override the defaults (`Content-Type`, `Accept`) when they use the same name. `Content-Length`, `Transfer-Encoding` and `Connection` are not allowed. 
+
+### Delivery mode
+
+By default webhooks are sent **after the response** has been delivered to the visitor (PHP-FPM), so a slow endpoint does not slow the shop. Under **Webhooks > Delivery > Delivery mode** you can also choose **Queue** (requests are stored and sent by the cron URL, logs must be enabled) or **Immediately**. Test and Resend are always immediate.
+
+### Header placeholders
+
+Header values (default and per webhook) can contain placeholders filled in when the request is sent: `{{shop_url}}`, `{{shop_domain}}`, `{{shop_name}}`, `{{entity}}`, `{{entity_id}}`, `{{action}}`, `{{webhook_id}}`, `{{attempt}}`, `{{timestamp}}`, `{{date}}`. Example: `X-Source: {{shop_domain}}/{{entity}}/{{entity_id}}`.
+
+### Alerts
+
+An email is sent when a webhook fails a configurable number of requests in a row (5 by default, retries count), once, until it succeeds again. Recipients default to the shop email. Configure it under **Webhooks > Alerts**.
+
+### Building the package
+
+The **Build package** GitHub Action creates the zip (with the right folder name, without tests and CI files) on every push and pull request, available as a workflow artifact. Pushing a tag such as `v1.3.0` (it must match the module version) also attaches it to a GitHub release.
+
+### Tests
+
+Unit tests (no PrestaShop needed): `phpunit` from the module folder (PHPUnit 9). They also run on GitHub Actions. Exclude `tests/`, `.github/` and `phpunit.xml` from the package you upload to PrestaShop.
+
+### Logs
+
+Every request sent by a webhook (including tests) is logged under **Advanced Parameters > Webhook logs**: date, URL, HTTP status, duration, connection errors, the headers and JSON body that were sent, and the response received. Values of sensitive headers (Authorization, tokens, keys...) are masked in the log. In the log settings you can disable logging or choose how many days to keep them (30 by default, 0 = forever).
+
+### Redelivery
+
+- **Manual:** use **Resend** on any log (whatever its status) or the button on the log detail page. The stored body is sent again to the webhook's current URL and headers, and the result is logged as a new attempt.
+- **Automatic:** failed deliveries (connection error, timeout, 408, 429, 5xx) are retried up to the configured number of times with increasing delays (1 min, 5 min, 30 min, 2 h, 6 h). Call the cron URL shown in **Webhooks > Retries** every minute to send them (`* * * * * curl -s "<cron URL>"`). Without a cron job, a few due retries are sent whenever the Webhooks or Webhook logs page is opened.
+
+### Settings
+
+Everything is configurable. Under **Advanced Parameters > Webhooks** (below the list): response and connection timeouts, redirects, SSL verification, fields removed from the payload, retry count / delays / HTTP codes, cron batch size, default headers, delivery mode and failure alerts. Under **Webhook logs**: logging on/off, retention, stored body sizes and masked header keywords. The response timeout and the number of automatic retries can also be overridden for each webhook in its form (leave empty to use the global value).
 
 If you need to programmatically add or update custom data to the PrestaShop entity before the webhook is sent, you can use the `actionObjectWebhookSendBefore` hook. The hook is called in the origin file as follows:
 

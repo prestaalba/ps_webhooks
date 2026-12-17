@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>Webhook alert</title></head>
+<body style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#333;">
+  <h2 style="color:#c0392b;">Webhook #{webhook_id} failed {failures} times in a row</h2>
+  <table cellpadding="6" style="border-collapse:collapse;">
+    <tr><td><strong>URL</strong></td><td>{url}</td></tr>
+    <tr><td><strong>Last status</strong></td><td>{status}</td></tr>
+    <tr><td><strong>Last error</strong></td><td>{error}</td></tr>
+  </table>
+  <p><a href="{logs_url}">Open the delivery logs</a></p>
+  <p style="color:#888;font-size:12px;">{shop_name}</p>
+</body>
+</html>

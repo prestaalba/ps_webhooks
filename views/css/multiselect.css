@@ -1,0 +1,10 @@
+.pswh-ms { position: relative; display: inline-block; min-width: 320px; max-width: 100%; }
+.pswh-ms-button { width: 100%; text-align: left; display: flex; justify-content: space-between; align-items: center; }
+.pswh-ms-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: 8px; }
+.pswh-ms-panel { position: absolute; z-index: 1000; left: 0; right: 0; margin-top: 2px; background: #fff; border: 1px solid #bbcdd2; border-radius: 3px; box-shadow: 0 4px 12px rgba(0, 0, 0, .15); }
+.pswh-ms-tools { padding: 8px; border-bottom: 1px solid #eee; }
+.pswh-ms-tools input { margin-bottom: 6px; }
+.pswh-ms-list { max-height: 260px; overflow-y: auto; padding: 4px 0; }
+.pswh-ms-row { display: block; margin: 0; padding: 4px 12px; font-weight: normal; cursor: pointer; }
+.pswh-ms-row:hover { background: #f4f8fa; }
+.pswh-ms-row input { margin-right: 6px; }
