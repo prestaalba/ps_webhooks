@@ -587,7 +587,14 @@ class WebhookLog extends ObjectModel
             '{error}' => Tools::safeOutput($last['error'] ?: '-'),
             '{logs_url}' => $context->link->getAdminLink('AdminWebhookLogs'),
         ];
-        $subject = '[' . Configuration::get('PS_SHOP_NAME') . '] Webhook #' . $id_webhook . ' failed ' . $failures . ' times in a row';
+        $iso = Language::getIsoById($id_lang);
+        $subjects = [
+            'fr' => 'Webhook n°%d : %d échecs consécutifs',
+            'es' => 'Webhook n.º %d: %d fallos consecutivos',
+            'en' => 'Webhook #%d failed %d times in a row',
+        ];
+        $subject = '[' . Configuration::get('PS_SHOP_NAME') . '] '
+            . sprintf(isset($subjects[$iso]) && is_dir($mails_dir . $iso) ? $subjects[$iso] : $subjects['en'], $id_webhook, $failures);
 
         foreach ($recipients as $to) {
             if (Validate::isEmail($to)) {
