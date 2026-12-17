@@ -419,9 +419,17 @@ class AdminWebhooksController extends ModuleAdminController
      */
     public function renderForm()
     {
-        if ($this->object && $this->object->id) {
-            $this->fields_value['webhook_actions'] = $this->object->getActions();
-            $this->fields_value['webhook_entities'] = $this->object->getEntities();
+        $submitted = Tools::isSubmit('submitAdd' . $this->table) || Tools::isSubmit('submitAdd' . $this->table . 'AndStay');
+        // The object is not loaded yet when the form is displayed
+        $webhook = $this->loadObject(true);
+
+        if ($submitted) {
+            // Form redisplayed after a validation error: keep what was selected
+            $this->fields_value['webhook_actions'] = (array) Tools::getValue('webhook_actions', []);
+            $this->fields_value['webhook_entities'] = (array) Tools::getValue('webhook_entities', []);
+        } elseif ($webhook && $webhook->id) {
+            $this->fields_value['webhook_actions'] = $webhook->getActions();
+            $this->fields_value['webhook_entities'] = $webhook->getEntities();
         } else {
             $this->fields_value['webhook_actions'] = [];
             $this->fields_value['webhook_entities'] = [];
