@@ -61,6 +61,18 @@ class WebhookTest extends TestCase
         $this->assertSame('{{unknown}}', Webhook::replacePlaceholders('{{unknown}}', $vars));
     }
 
+    public function testSanitizeRequestUrlRemovesSecrets()
+    {
+        $url = 'https://shop.test/admin123abc/index.php?controller=AdminCustomers&id_customer=14&updatecustomer&token=abc&_token=def&ws_key=KEY';
+
+        $this->assertSame(
+            'https://shop.test/admin/index.php?controller=AdminCustomers&id_customer=14&updatecustomer=',
+            Webhook::sanitizeRequestUrl($url, '/var/www/admin123abc')
+        );
+        $this->assertSame('http://shop.test:8080/en/cart', Webhook::sanitizeRequestUrl('http://shop.test:8080/en/cart'));
+        $this->assertSame('', Webhook::sanitizeRequestUrl('not a url'));
+    }
+
     public function testNormalizeList()
     {
         $this->assertSame('update,add', Webhook::normalizeList(['Update', ' add', 'add'], true));

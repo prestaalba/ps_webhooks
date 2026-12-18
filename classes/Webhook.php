@@ -113,6 +113,46 @@ class Webhook extends ObjectModel
     }
 
     /**
+     * Query parameters that must never leave the shop (CSRF tokens, keys, passwords)
+     */
+    const SENSITIVE_QUERY = '/token|key|secret|pass|auth|signature|cookie/i';
+
+    /**
+     * Clean a request URL before sending it to a third party: sensitive query parameters
+     * are removed and the (secret) back office folder name is replaced by "admin".
+     *
+     * @param string $url Full URL
+     * @param string|null $admin_dir Name of the back office folder
+     * @return string
+     */
+    public static function sanitizeRequestUrl($url, $admin_dir = null)
+    {
+        $parts = parse_url((string) $url);
+        if (!$parts || empty($parts['host'])) {
+            return '';
+        }
+
+        $query = '';
+        if (!empty($parts['query'])) {
+            parse_str($parts['query'], $params);
+            foreach (array_keys($params) as $name) {
+                if (preg_match(self::SENSITIVE_QUERY, $name)) {
+                    unset($params[$name]);
+                }
+            }
+            $query = $params ? '?' . http_build_query($params) : '';
+        }
+
+        $path = isset($parts['path']) ? $parts['path'] : '/';
+        if ($admin_dir) {
+            $path = preg_replace('#/' . preg_quote(basename(rtrim($admin_dir, '/')), '#') . '(?=/|$)#', '/admin', $path);
+        }
+
+        return (isset($parts['scheme']) ? $parts['scheme'] . '://' : '//')
+            . $parts['host'] . (isset($parts['port']) ? ':' . $parts['port'] : '') . $path . $query;
+    }
+
+    /**
      * Replace {{placeholders}} in a text. Unknown placeholders are left untouched.
      *
      * @param string $text

@@ -260,7 +260,7 @@ class Ps_Webhooks extends Module
             unset($object_vars[$field]);
         }
 
-        $body = json_encode(['action' => $action, 'entity' => $entity, 'data' => $object_vars], JSON_PARTIAL_OUTPUT_ON_ERROR);
+        $body = json_encode(['action' => $action, 'entity' => $entity, 'source' => self::getSourceInfo(), 'data' => $object_vars], JSON_PARTIAL_OUTPUT_ON_ERROR);
 
         $meta = [
             'id_webhook' => $id_webhook,
@@ -295,6 +295,41 @@ class Ps_Webhooks extends Module
         }
 
         return self::sendRequest($url, $body, $headers, $meta);
+    }
+
+    /**
+     * Where the event comes from: the shop, the original host and the page that triggered it.
+     * Sensitive query parameters are removed and the back office folder name is hidden.
+     *
+     * @return array
+     */
+    public static function getSourceInfo()
+    {
+        $cli = PHP_SAPI === 'cli';
+        $host = !$cli && !empty($_SERVER['HTTP_HOST']) ? $_SERVER['HTTP_HOST'] : Tools::getShopDomain();
+        $uri = !$cli && !empty($_SERVER['REQUEST_URI']) ? $_SERVER['REQUEST_URI'] : '';
+        $https = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+
+        if ($cli) {
+            $context = 'cli';
+        } elseif (defined('_PS_ADMIN_DIR_')) {
+            $context = 'admin';
+        } elseif (strpos($uri, '/api/') !== false) {
+            $context = 'webservice';
+        } else {
+            $context = 'front';
+        }
+
+        return [
+            'shop_url' => Tools::getShopDomainSsl(true),
+            'host' => $host,
+            'request_url' => $uri === '' ? null : Webhook::sanitizeRequestUrl(
+                ($https ? 'https://' : 'http://') . $host . $uri,
+                defined('_PS_ADMIN_DIR_') ? basename(_PS_ADMIN_DIR_) : null
+            ),
+            'method' => $cli ? null : (isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : null),
+            'context' => $context,
+        ];
     }
 
     /** @var callable[] Requests waiting for the end of the current page */
@@ -345,15 +380,19 @@ class Ps_Webhooks extends Module
     public static function getPlaceholderValues(array $meta, $body, $attempt = 1)
     {
         $entity_id = isset($meta['entity_id']) ? $meta['entity_id'] : '';
+        $decoded = json_decode((string) $body, true);
         if ($entity_id === '' || $entity_id === null) {
-            $decoded = json_decode((string) $body, true);
             $entity_id = isset($decoded['data']['id']) ? $decoded['data']['id'] : '';
         }
+        $source = isset($decoded['source']) && is_array($decoded['source']) ? $decoded['source'] : [];
 
         return [
             'shop_url' => Tools::getShopDomainSsl(true),
             'shop_domain' => Tools::getShopDomain(),
             'shop_name' => (string) Configuration::get('PS_SHOP_NAME'),
+            'host' => isset($source['host']) ? $source['host'] : '',
+            'request_url' => isset($source['request_url']) ? $source['request_url'] : '',
+            'context' => isset($source['context']) ? $source['context'] : '',
             'entity' => $meta['entity'],
             'entity_id' => $entity_id,
             'action' => $meta['action'],

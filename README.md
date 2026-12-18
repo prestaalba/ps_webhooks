@@ -44,6 +44,20 @@ Go to the module configuration page in your PrestaShop back office. Create as ma
 }
 ```
 
+Every request also carries a `source` block telling where the event comes from:
+
+```json
+"source": {
+  "shop_url": "https://shop.example.com",
+  "host": "shop.example.com",
+  "request_url": "https://shop.example.com/admin/index.php?controller=AdminCustomers&id_customer=14",
+  "method": "POST",
+  "context": "admin"
+}
+```
+
+`context` is `admin`, `front`, `webservice` or `cli` (cron / script; `request_url` is then `null`). For your safety, tokens, keys and passwords are removed from the query string of `request_url`, and the name of the back office folder is replaced by `admin`. `{{host}}`, `{{request_url}}` and `{{context}}` are also available as header placeholders.
+
 **Requirements:** PHP 7.1+ and PrestaShop 1.7+. The optional MCP server tools (`src/`) use PHP 8 attributes and need PHP 8.0+.
 
 A webhook can listen to **several actions and several entities** at once: pick them in the dropdowns of the webhook form (tick the boxes; the entity list has a search box), e.g. Created + Updated + Deleted on Product and Order. Each request carries the action and entity that actually triggered it.
