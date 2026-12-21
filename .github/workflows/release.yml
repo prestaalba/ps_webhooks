@@ -1,0 +1,72 @@
+name: Build package
+
+# Builds the zip to upload in the PrestaShop back office (Module Manager > Upload a module).
+# - every push / pull request / manual run: the zip is available as a workflow artifact
+# - pushing a tag such as v1.3.0: the zip is also attached to a GitHub release
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read module version
+        id: meta
+        run: |
+          version=$(grep -oP "\\\$this->version = '\K[^']+" ps_webhooks.php)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Module version: $version"
+
+      - name: Check the tag matches the module version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          if [ "${GITHUB_REF_NAME#v}" != "${{ steps.meta.outputs.version }}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match the version in ps_webhooks.php (${{ steps.meta.outputs.version }})"
+            exit 1
+          fi
+
+      - name: Build the zip
+        run: |
+          mkdir -p dist/ps_webhooks
+          rsync -a ./ dist/ps_webhooks/ \
+            --exclude '.git' --exclude '.github' --exclude '.gitignore' --exclude '.gitattributes' \
+            --exclude 'tests' --exclude 'phpunit.xml' --exclude 'composer.lock' \
+            --exclude 'dist' --exclude '*.zip' --exclude '.DS_Store'
+          cd dist
+          zip -rq ps_webhooks.zip ps_webhooks
+
+      - name: Check the package
+        run: |
+          cd dist
+          list=$(unzip -Z1 ps_webhooks.zip)
+          for required in ps_webhooks/ps_webhooks.php ps_webhooks/vendor/autoload.php ps_webhooks/upgrade/upgrade-1.3.0.php; do
+            echo "$list" | grep -qx "$required" || { echo "Missing $required"; exit 1; }
+          done
+          if echo "$list" | grep -E '^ps_webhooks/(tests/|\.github/|\.git/|phpunit\.xml)'; then
+            echo "Development files found in the package"
+            exit 1
+          fi
+          echo "Package OK ($(echo "$list" | wc -l) entries)"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ps_webhooks-${{ steps.meta.outputs.version }}
+          path: dist/ps_webhooks.zip
+
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" dist/ps_webhooks.zip --clobber

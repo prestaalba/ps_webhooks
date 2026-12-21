@@ -7,6 +7,9 @@
       "homepage": "https://www.youtube.com/@ExpertoPrestaShop"
     }
   ],
+  "require": {
+    "php": ">=7.1"
+  },
   "autoload": {
     "classmap": [
       "classes",
@@ -16,7 +19,7 @@
   "config": {
     "prepend-autoloader": false,
     "platform": {
-      "php": "5.6.1"
+      "php": "7.1.0"
     }
   },
   "scripts": {

@@ -1,0 +1,7 @@
+Webhook #{webhook_id} failed {failures} times in a row.
+
+URL: {url}
+Last status: {status}
+Last error: {error}
+
+See the delivery logs: {logs_url}

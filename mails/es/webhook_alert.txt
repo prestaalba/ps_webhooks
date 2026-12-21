@@ -1,0 +1,7 @@
+El webhook n.º {webhook_id} ha fallado {failures} veces seguidas.
+
+URL: {url}
+Último estado: {status}
+Último error: {error}
+
+Ver el registro de envíos: {logs_url}
