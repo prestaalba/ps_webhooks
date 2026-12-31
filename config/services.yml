@@ -1,0 +1,12 @@
+# Handlers of the Iksir configuration API (PrestaShop 9 Admin API).
+# The attributes of the classes declare them as handlers; older PrestaShop versions never use them.
+services:
+  ExpertoPrestaShop\Webhooks\Iksir\SaveIksirConfigurationHandler:
+    class: ExpertoPrestaShop\Webhooks\Iksir\SaveIksirConfigurationHandler
+    public: true
+    autoconfigure: true
+
+  ExpertoPrestaShop\Webhooks\Iksir\GetIksirConfigurationHandler:
+    class: ExpertoPrestaShop\Webhooks\Iksir\GetIksirConfigurationHandler
+    public: true
+    autoconfigure: true

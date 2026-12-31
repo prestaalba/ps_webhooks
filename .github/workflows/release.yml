@@ -48,7 +48,9 @@ jobs:
         run: |
           cd dist
           list=$(unzip -Z1 ps_webhooks.zip)
-          for required in ps_webhooks/ps_webhooks.php ps_webhooks/vendor/autoload.php ps_webhooks/upgrade/upgrade-1.3.0.php; do
+          for required in ps_webhooks/ps_webhooks.php ps_webhooks/vendor/autoload.php ps_webhooks/upgrade/upgrade-1.3.0.php \
+            ps_webhooks/upgrade/upgrade-1.4.0.php ps_webhooks/config/services.yml \
+            ps_webhooks/src/ApiPlatform/Resources/IksirConfiguration.php; do
             echo "$list" | grep -qx "$required" || { echo "Missing $required"; exit 1; }
           done
           if echo "$list" | grep -E '^ps_webhooks/(tests/|\.github/|\.git/|phpunit\.xml)'; then

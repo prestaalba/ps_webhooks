@@ -22,6 +22,32 @@ class ObjectModel
 
     public $id;
 
+    public function __construct($id = null)
+    {
+        if ($id && isset(Db::$rows[$id])) {
+            $this->id = (int) $id;
+            foreach (Db::$rows[$id] as $field => $value) {
+                $this->$field = $value;
+            }
+        }
+    }
+
+    private function save()
+    {
+        foreach (array_keys(static::$definition['fields']) as $field) {
+            Db::$rows[$this->id][$field] = $this->$field;
+        }
+
+        return true;
+    }
+
+    public function delete()
+    {
+        unset(Db::$rows[$this->id]);
+
+        return true;
+    }
+
     public function validateField($field, $value, $id_lang = null, $skip = [], $human_errors = false)
     {
         return true;
@@ -29,12 +55,124 @@ class ObjectModel
 
     public function add($auto_date = true, $null_values = false)
     {
-        return true;
+        $this->id = ++Db::$last_id;
+
+        return $this->save();
     }
 
     public function update($null_values = false)
     {
+        return $this->save();
+    }
+}
+
+/** Webhook table kept in memory: understands only the queries of the module */
+class Db
+{
+    public static $rows = [];
+    public static $last_id = 0;
+
+    public static function reset()
+    {
+        self::$rows = [];
+        self::$last_id = 0;
+    }
+
+    public static function getInstance()
+    {
+        return new self();
+    }
+
+    public function execute($sql)
+    {
         return true;
+    }
+
+    public function getValue($sql, $use_cache = true)
+    {
+        return 1;
+    }
+
+    public function executeS($sql, $array = true, $use_cache = true)
+    {
+        $found = [];
+        foreach (self::$rows as $id => $row) {
+            if ($sql instanceof DbQuery ? $sql->matches($row) : strpos($sql, 'iksir_connection = "' . $row['iksir_connection'] . '"') !== false) {
+                $found[] = ['id_webhook' => $id];
+            }
+        }
+
+        return $found;
+    }
+}
+
+class DbQuery
+{
+    private $conditions = [];
+
+    public function select($fields)
+    {
+    }
+
+    public function from($table)
+    {
+    }
+
+    public function where($condition)
+    {
+        $this->conditions[] = $condition;
+    }
+
+    public function matches(array $row)
+    {
+        foreach ($this->conditions as $condition) {
+            if (preg_match('/^FIND_IN_SET\("([^"]*)", LOWER\(REPLACE\((\w+),/', $condition, $m)) {
+                if (!in_array($m[1], explode(',', strtolower($row[$m[2]])), true)) {
+                    return false;
+                }
+            } elseif ($condition === 'active = 1' && !$row['active']) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+}
+
+class WebserviceRequest
+{
+    public static function getResources()
+    {
+        return [
+            'orders' => ['class' => 'Order'],
+            'customers' => ['class' => 'Customer'],
+            'addresses' => ['class' => 'Address'],
+            'images' => ['description' => 'No class'],
+        ];
+    }
+}
+
+/** What the Iksir configuration uses of the module */
+class FakeWebhooksModule
+{
+    public $version = '1.4.1';
+    public $hooks = [];
+
+    public function ensureSchema()
+    {
+        return true;
+    }
+
+    public function registerHook($hook)
+    {
+        if (!in_array($hook, $this->hooks, true)) {
+            $this->hooks[] = $hook;
+        }
+    }
+
+    public function unregisterHook($hook)
+    {
+        $this->hooks = array_values(array_diff($this->hooks, [$hook]));
     }
 }
 
@@ -81,5 +219,6 @@ class Validate
     }
 }
 
+require_once __DIR__ . '/../vendor/autoload.php';
 require_once __DIR__ . '/../classes/Webhook.php';
 require_once __DIR__ . '/../classes/WebhookLog.php';

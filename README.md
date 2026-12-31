@@ -76,6 +76,37 @@ Headers can also be set once for all webhooks under **Advanced Parameters > Webh
 
 Custom headers override the defaults (`Content-Type`, `Accept`) when they use the same name. `Content-Length`, `Transfer-Encoding` and `Connection` are not allowed. 
 
+### Configuration by Iksir (PrestaShop 9)
+
+Iksir can configure its webhooks remotely through the PrestaShop 9 Admin API (OAuth2). The API client needs one scope per request. The core scopes `module_read` and `module_write` are enough, so a client that installed the module can configure it right away. The narrower `ps_webhooks_read` and `ps_webhooks_write` appear in **Advanced Parameters > Admin API** once the module is installed.
+
+| Request | Scope | Effect |
+| --- | --- | --- |
+| `GET /admin-api/ps-webhooks/iksir/{connectionId}` | `ps_webhooks_read` or `module_read` | Webhooks managed by this Iksir connection |
+| `PUT /admin-api/ps-webhooks/iksir/{connectionId}` | `ps_webhooks_write` or `module_write` | Replaces them all by the given list, then returns the same thing as `GET` |
+
+`connectionId`: letters, digits, `_` and `-`, 64 characters at most.
+
+```json
+{
+  "apiKey": "iks_xxx_yyy",
+  "webhooks": [
+    {
+      "url": "https://iksir.example.com/DMERP/v1/integrations/12/inbound/order/",
+      "entities": ["Order"],
+      "actions": ["add", "update"],
+      "active": true,
+      "headers": {"X-Env": "prod"}
+    }
+  ]
+}
+```
+
+- `apiKey` and `webhooks` are required; `active` (true) and `headers` (none) are optional. An empty list removes the webhooks of the connection.
+- The key is sent to Iksir in the `X-Api-Key` header. It is never returned: the answer contains `"apiKeyDefined": true` and header values are replaced by `***`.
+- Sending the same list again changes nothing. Webhooks created by hand, and those of other connections, are never changed.
+- Invalid configuration: `422`, and nothing is changed. Missing scope: `403`.
+
 ### Delivery mode
 
 By default webhooks are sent **after the response** has been delivered to the visitor (PHP-FPM), so a slow endpoint does not slow the shop. Under **Webhooks > Delivery > Delivery mode** you can also choose **Queue** (requests are stored and sent by the cron URL, logs must be enabled) or **Immediately**. Test and Resend are always immediate.
@@ -94,7 +125,7 @@ The **Build package** GitHub Action creates the zip (with the right folder name,
 
 ### Tests
 
-Unit tests (no PrestaShop needed): `phpunit` from the module folder (PHPUnit 9). They also run on GitHub Actions. Exclude `tests/`, `.github/` and `phpunit.xml` from the package you upload to PrestaShop.
+Unit tests (no PrestaShop needed): `phpunit` from the module folder (PHPUnit 9). They also run on GitHub Actions. Exclude `tests/`, `dist/`, `.github/` and `phpunit.xml` from the package you upload to PrestaShop.
 
 ### Logs
 

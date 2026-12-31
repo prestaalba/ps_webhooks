@@ -628,7 +628,8 @@ class AdminWebhooksController extends ModuleAdminController
         }
 
         foreach ($webhooks as $w) {
-            unset($w['id_webhook']);
+            // An imported webhook is managed by hand: Iksir only replaces the ones it created
+            unset($w['id_webhook'], $w['iksir_connection']);
             $webhook = new Webhook();
             $webhook->hydrate($w);
             if ($webhook->add()) {

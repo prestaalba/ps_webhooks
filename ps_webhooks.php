@@ -29,7 +29,7 @@ class Ps_Webhooks extends Module
     {
         $this->name = 'ps_webhooks';
         $this->author = 'Experto PrestaShop';
-        $this->version = '1.3.0';
+        $this->version = '1.4.1';
         $this->tab = 'others';
         $this->ps_versions_compliancy = ['min' => '1.7.0.0', 'max' => _PS_VERSION_];
         $this->bootstrap = true;
@@ -63,12 +63,14 @@ class Ps_Webhooks extends Module
             `headers` text,
             `timeout` varchar(5) DEFAULT NULL,
             `max_retries` varchar(3) DEFAULT NULL,
-            `active` tinyint(1) NOT NULL DEFAULT 1
+            `active` tinyint(1) NOT NULL DEFAULT 1,
+            `iksir_connection` varchar(64) DEFAULT NULL,
+            KEY `iksir_connection` (`iksir_connection`)
         ) ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8;';
         Db::getInstance()->execute($query);
         self::createLogTable();
         WebhookLog::seedDefaults();
-        Configuration::updateValue('PS_WEBHOOKS_SCHEMA', $this->version . '.7');
+        Configuration::updateValue('PS_WEBHOOKS_SCHEMA', $this->version . '.1');
 
         return parent::install();
     }
@@ -81,16 +83,17 @@ class Ps_Webhooks extends Module
      */
     public function ensureSchema()
     {
-        $revision = $this->version . '.7';
+        $revision = $this->version . '.1';
         $previous = Configuration::get('PS_WEBHOOKS_SCHEMA');
         if (Configuration::get('PS_WEBHOOKS_SCHEMA') === $revision) {
             return true;
         }
 
         require_once dirname(__FILE__) . '/upgrade/upgrade-1.3.0.php';
-        if (upgrade_module_1_3_0($this)) {
-            // Logs are enabled by default (only forced the first time)
-            if (!in_array($previous, [$this->version . '.2', $this->version . '.3', $this->version . '.4', $this->version . '.5', $this->version . '.6'], true)) {
+        require_once dirname(__FILE__) . '/upgrade/upgrade-1.4.0.php';
+        if (upgrade_module_1_3_0($this) && upgrade_module_1_4_0($this)) {
+            // Logs are enabled by default (only forced the first time: keep the choice made since 1.3.0.2)
+            if (version_compare((string) $previous, '1.3.0.2', '<')) {
                 Configuration::updateValue('PS_WEBHOOKS_LOG_ENABLED', 1);
             }
             WebhookLog::seedDefaults();

@@ -64,6 +64,11 @@ class Webhook extends ObjectModel
     public $active = true;
 
     /**
+     * @var string|null Iksir connection that manages this webhook (null = created by hand)
+     */
+    public $iksir_connection;
+
+    /**
      * @var array Definition of the webhook object
      */
     public static $definition = [
@@ -77,6 +82,7 @@ class Webhook extends ObjectModel
             'headers' => ['type' => self::TYPE_HTML],
             'timeout' => ['type' => self::TYPE_STRING, 'size' => 5],
             'max_retries' => ['type' => self::TYPE_STRING, 'size' => 3],
+            'iksir_connection' => ['type' => self::TYPE_STRING, 'size' => 64],
             'url' => ['type' => self::TYPE_STRING, 'required' => true, 'size' => 200, 'validate' => 'isAbsoluteUrl'],
         ],
     ];

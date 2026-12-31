@@ -9,6 +9,13 @@ class ComposerStaticInit1153e73085d490d1f99e9a1fcba3f80f
     public static $classMap = array (
         'Composer\\InstalledVersions' => __DIR__ . '/..' . '/composer/InstalledVersions.php',
         'ExpertoPrestaShop\\Mcp\\WebhookMcpTools' => __DIR__ . '/../..' . '/src/WebhookMcpTools.php',
+        'ExpertoPrestaShop\\Webhooks\\ApiPlatform\\Resources\\IksirConfiguration' => __DIR__ . '/../..' . '/src/ApiPlatform/Resources/IksirConfiguration.php',
+        'ExpertoPrestaShop\\Webhooks\\Iksir\\GetIksirConfiguration' => __DIR__ . '/../..' . '/src/Iksir/GetIksirConfiguration.php',
+        'ExpertoPrestaShop\\Webhooks\\Iksir\\GetIksirConfigurationHandler' => __DIR__ . '/../..' . '/src/Iksir/GetIksirConfigurationHandler.php',
+        'ExpertoPrestaShop\\Webhooks\\Iksir\\IksirConfigurationStore' => __DIR__ . '/../..' . '/src/Iksir/IksirConfigurationStore.php',
+        'ExpertoPrestaShop\\Webhooks\\Iksir\\InvalidIksirConfigurationException' => __DIR__ . '/../..' . '/src/Iksir/InvalidIksirConfigurationException.php',
+        'ExpertoPrestaShop\\Webhooks\\Iksir\\SaveIksirConfigurationCommand' => __DIR__ . '/../..' . '/src/Iksir/SaveIksirConfigurationCommand.php',
+        'ExpertoPrestaShop\\Webhooks\\Iksir\\SaveIksirConfigurationHandler' => __DIR__ . '/../..' . '/src/Iksir/SaveIksirConfigurationHandler.php',
         'Webhook' => __DIR__ . '/../..' . '/classes/Webhook.php',
         'WebhookLog' => __DIR__ . '/../..' . '/classes/WebhookLog.php',
     );

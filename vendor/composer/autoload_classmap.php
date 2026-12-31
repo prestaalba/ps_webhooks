@@ -8,6 +8,13 @@ $baseDir = dirname($vendorDir);
 return array(
     'Composer\\InstalledVersions' => $vendorDir . '/composer/InstalledVersions.php',
     'ExpertoPrestaShop\\Mcp\\WebhookMcpTools' => $baseDir . '/src/WebhookMcpTools.php',
+    'ExpertoPrestaShop\\Webhooks\\ApiPlatform\\Resources\\IksirConfiguration' => $baseDir . '/src/ApiPlatform/Resources/IksirConfiguration.php',
+    'ExpertoPrestaShop\\Webhooks\\Iksir\\GetIksirConfiguration' => $baseDir . '/src/Iksir/GetIksirConfiguration.php',
+    'ExpertoPrestaShop\\Webhooks\\Iksir\\GetIksirConfigurationHandler' => $baseDir . '/src/Iksir/GetIksirConfigurationHandler.php',
+    'ExpertoPrestaShop\\Webhooks\\Iksir\\IksirConfigurationStore' => $baseDir . '/src/Iksir/IksirConfigurationStore.php',
+    'ExpertoPrestaShop\\Webhooks\\Iksir\\InvalidIksirConfigurationException' => $baseDir . '/src/Iksir/InvalidIksirConfigurationException.php',
+    'ExpertoPrestaShop\\Webhooks\\Iksir\\SaveIksirConfigurationCommand' => $baseDir . '/src/Iksir/SaveIksirConfigurationCommand.php',
+    'ExpertoPrestaShop\\Webhooks\\Iksir\\SaveIksirConfigurationHandler' => $baseDir . '/src/Iksir/SaveIksirConfigurationHandler.php',
     'Webhook' => $baseDir . '/classes/Webhook.php',
     'WebhookLog' => $baseDir . '/classes/WebhookLog.php',
 );
